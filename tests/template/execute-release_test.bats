@@ -47,9 +47,9 @@ setup() {
 @test "execute-release: rejects the subjects a promotion never produces" {
 	# A merge commit is not a promotion. That shape must not pass, and must
 	# fail loudly, because nothing was promoted.
-	! [[ "Merge pull request #16 from octocat/auto/promote-main-to-stable" =~ ${PATTERN} ]]
-	! [[ "ci: publish stable release notes" =~ ${PATTERN} ]]
-	! [[ "fix(release): hand-edit something on stable" =~ ${PATTERN} ]]
+	[[ ! "Merge pull request #16 from octocat/auto/promote-main-to-stable" =~ ${PATTERN} ]]
+	[[ ! "ci: publish stable release notes" =~ ${PATTERN} ]]
+	[[ ! "fix(release): hand-edit something on stable" =~ ${PATTERN} ]]
 }
 
 @test "execute-release: fails the run on a non-promotion push to stable" {
