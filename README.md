@@ -50,6 +50,10 @@ _Last updated: [date]_
    - `artifacthub-repo.yml` — `repositoryID`
 
    Grep for `finpilot` afterwards to catch the prose and the examples.
+
+   Also set `ARG IMAGE_VENDOR` in the `Containerfile` to your GitHub user or
+   organization name, in lower case. Builds on your own computer use it; GitHub
+   Actions uses the repository owner.
 3. **Finish setup.** [The `onboarding` skill](.agents/skills/onboarding/SKILL.md)
    carries the rest — enabling Actions, auto-merge and workflow permissions, the
    Renovate token, the `stable` branch, branch protection on both branches, and
