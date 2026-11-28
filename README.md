@@ -179,7 +179,7 @@ network connection. Check them with `systemctl status brew-setup.service` and
 ```bash
 just build            # build the container image
 just build-qcow2      # build a QCOW2 disk image
-just run-vm-qcow2     # boot it in a browser-based VM
+just run-vm-qcow2     # boot it in a VM (QEMU, or a browser console when QEMU is not installed)
 just build-iso        # build an installer ISO
 just test-unit        # run the test suite
 ```
