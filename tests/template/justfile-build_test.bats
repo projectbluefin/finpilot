@@ -233,6 +233,25 @@ podman_build_args() {
     [[ "${args}" == *"--build-arg UBLUE_IMAGE_TAG=pinned"* ]]
 }
 
+@test "build: a local build takes the vendor from the Containerfile ARG" {
+    # Outside GitHub Actions there is no GITHUB_REPOSITORY_OWNER. A copy of
+    # the template that set its own ARG IMAGE_VENDOR must get that vendor.
+    printf 'ARG IMAGE_VENDOR="alice"\nFROM example.invalid/silverblue:44@sha256:deadbeef\n' >"${SANDBOX}/Containerfile"
+    run_just build finpilot stable
+    [ "$status" -eq 0 ]
+    local args
+    args="$(podman_build_args)"
+    [[ "${args}" == *"--build-arg IMAGE_VENDOR=alice"* ]]
+    [[ "${args}" == *"--cache-from ghcr.io/alice/finpilot"* ]]
+}
+
+@test "build: the GitHub repository owner still beats the Containerfile ARG" {
+    printf 'ARG IMAGE_VENDOR="alice"\nFROM example.invalid/silverblue:44@sha256:deadbeef\n' >"${SANDBOX}/Containerfile"
+    GITHUB_REPOSITORY_OWNER="acme-org" run_just build finpilot stable
+    [ "$status" -eq 0 ]
+    [[ "$(podman_build_args)" == *"--build-arg IMAGE_VENDOR=acme-org"* ]]
+}
+
 # The positional target_image wins for the image identity, minus any local
 # registry prefix: `target_image` already defaults to IMAGE_NAME, so the default
 # invocation is unchanged while `just build otherimage stable` now labels the
