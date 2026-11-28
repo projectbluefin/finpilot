@@ -50,6 +50,10 @@ _Last updated: [date]_
    - `artifacthub-repo.yml` — `repositoryID`
 
    Grep for `finpilot` afterwards to catch the prose and the examples.
+
+   Also set `ARG IMAGE_VENDOR` in the `Containerfile` to your GitHub user or
+   organization name, in lower case. Builds on your own computer use it; GitHub
+   Actions uses the repository owner.
 3. **Finish setup.** [The `onboarding` skill](.agents/skills/onboarding/SKILL.md)
    carries the rest — enabling Actions, auto-merge and workflow permissions, the
    Renovate token, the `stable` branch, branch protection on both branches, and
@@ -179,7 +183,7 @@ network connection. Check them with `systemctl status brew-setup.service` and
 ```bash
 just build            # build the container image
 just build-qcow2      # build a QCOW2 disk image
-just run-vm-qcow2     # boot it in a browser-based VM
+just run-vm-qcow2     # boot it in a VM (QEMU, or a browser console when QEMU is not installed)
 just build-iso        # build an installer ISO
 just test-unit        # run the test suite
 ```

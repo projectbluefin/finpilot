@@ -158,9 +158,12 @@ build $target_image=IMAGE_NAME $tag=DEFAULT_TAG:
         exit 1
     fi
 
-    # Image identity, resolved once: an explicit IMAGE_VENDOR wins, otherwise
-    # fall back to the repository owner GitHub Actions supplies.
-    image_vendor="${IMAGE_VENDOR:-${REPO_ORG}}"
+    # Image identity, resolved once: an explicit IMAGE_VENDOR wins, then the
+    # repository owner GitHub Actions supplies, then the Containerfile's
+    # ARG IMAGE_VENDOR, which is what a local build of a copy of the template
+    # uses. projectbluefin is the last resort for a Containerfile without it.
+    containerfile_vendor=$(sed -n 's/^ARG IMAGE_VENDOR="\(.*\)"$/\1/p' Containerfile | head -n1)
+    image_vendor="${IMAGE_VENDOR:-${GITHUB_REPOSITORY_OWNER:-${containerfile_vendor:-projectbluefin}}}"
 
     # target_image names the local image, and the VM recipes pass it with a
     # `localhost/` prefix. The identity must not carry that prefix: image-info

@@ -128,7 +128,8 @@ teardown() {
 
 	# bluefin/ is product opinion and nvidia/ is a paired hardware feature, so
 	# neither is ever overlaid.
-	! grep -q 'common/bluefin' "${RSYNC_LOG}"
+	run grep -q 'common/bluefin' "${RSYNC_LOG}"
+	[ "$status" -eq 1 ]
 	! grep -q 'nvidia' "${RSYNC_LOG}"
 }
 
