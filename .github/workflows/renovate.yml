@@ -42,6 +42,6 @@ jobs:
     if: needs.token.outputs.configured == 'true'
     permissions:
       contents: read
-    uses: projectbluefin/actions/.github/workflows/reusable-renovate.yml@73eb71a1b99a24b984d997ed6048120be5bf8936 # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-renovate.yml@cfcc3c3e8d1cd6c91bb9cfc54e3cfa78f1b5f40d # v1
     secrets:
       renovate_token: ${{ secrets.RENOVATE_TOKEN }}
