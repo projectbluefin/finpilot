@@ -19,4 +19,4 @@ jobs:
     name: Validate Renovate config
     permissions:
       contents: read
-    uses: projectbluefin/actions/.github/workflows/reusable-validate-renovate.yml@4f9610973b53c5318e5ea35d089aa11afb70c744 # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-validate-renovate.yml@84098794cbdad50481b882d10769899f7986ee97 # v1
