@@ -1,7 +1,8 @@
 name: Reusable Release
 # Local copy of projectbluefin/actions/.github/workflows/reusable-release.yml
-# pinned at 41992083f437357010da2ea072ef353d982ae369 (v1). Finpilot calls this
-# only in image-release (artifact) mode. It differs from the pinned reusable in
+# copied from reusable-release.yml at 41992083f437357010da2ea072ef353d982ae369 (v1);
+# the expanded action references below track the current pin. Finpilot calls this
+# only in image-release (artifact) mode. It differs from that upstream copy in
 # three ways, all to bind the SBOM to the exact promoted image (finpilot #681):
 #   * the $/ self-repo action references below are expanded to the pinned
 #     projectbluefin/actions SHA, because this file owns no bootc-build actions;
