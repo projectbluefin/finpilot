@@ -245,6 +245,11 @@ origin_tree() {
 	[ "$status" -eq 0 ]
 	[[ "$output" == *"--state open"* ]]
 	[[ "$output" == *'--head "${PROMOTION_BRANCH}"'* ]]
+	# A fork can use the same branch name; only this repository's PR counts.
+	# Both the requested field and the filter must stay together: without
+	# isCrossRepository in --json, jq sees null and `null | not` passes every PR.
+	[[ "$output" == *"--json number,isCrossRepository"* ]]
+	[[ "$output" == *'select(.isCrossRepository | not)'* ]]
 
 	# Both consumers must tolerate the no-op run, where there is no PR at all.
 	run grep -c "needs.locate-promotion-pr.outputs.pr_number != ''" "${WORKFLOW}"

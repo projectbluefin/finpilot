@@ -179,13 +179,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Exclude fork PRs: --head filters by branch name only, not owner.
           PR_NUMBER=$(gh pr list \
             --repo "${{ github.repository }}" \
             --base stable \
             --head "${PROMOTION_BRANCH}" \
             --state open \
-            --json number \
-            --jq '.[0].number // empty')
+            --json number,isCrossRepository \
+            --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')
           echo "pr_number=${PR_NUMBER}" >> "${GITHUB_OUTPUT}"
           if [ -z "${PR_NUMBER}" ]; then
             echo "::notice::No open promotion PR."
