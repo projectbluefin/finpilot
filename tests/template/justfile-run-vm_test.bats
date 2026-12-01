@@ -52,7 +52,7 @@ setup() {
 
 	export REAL_JUST LOGS
 	export VM_RAM=4096 VM_CPUS=3
-	export SS_BUSY_PORTS="" STUB_PODMAN_STATUS=0
+	export SS_BUSY_PORTS="" SS_MANY_SOCKETS=0 STUB_PODMAN_STATUS=0
 	unset DISPLAY WAYLAND_DISPLAY QEMU_IMAGE
 
 	stub just <<'EOF'
@@ -73,6 +73,11 @@ EOF
 for port in ${SS_BUSY_PORTS}; do
 	printf 'tcp LISTEN 0 4096 127.0.0.1:%s 0.0.0.0:* users:(("stub",pid=1,fd=3))\n' "${port}"
 done
+if [[ "${SS_MANY_SOCKETS:-0}" -eq 1 ]]; then
+	# Emit enough trailing lines to exceed the kernel pipe buffer so a reader
+	# that exits on first match (`grep -q`) triggers SIGPIPE under pipefail.
+	printf 'tcp LISTEN 0 4096 127.0.0.1:%s 0.0.0.0:* users:(("stub",pid=1,fd=3))\n' {10000..11200}
+fi
 EOF
 	stub podman <<'EOF'
 #!/usr/bin/env bash
@@ -271,6 +276,14 @@ host_has_ovmf() {
 	[ "$(arg_after "${LOGS}/podman.args" --publish)" = "127.0.0.1:8008:8006" ]
 }
 
+@test "_run-vm-container: a taken console port is still skipped when ss prints many sockets" {
+	make_artifact output/qcow2/disk.qcow2
+	SS_BUSY_PORTS="8006 8007" SS_MANY_SOCKETS=1 run_recipe _run-vm-container qcow2 output/qcow2/disk.qcow2
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"Web console: http://localhost:8008"* ]]
+	[ "$(arg_after "${LOGS}/podman.args" --publish)" = "127.0.0.1:8008:8006" ]
+}
+
 @test "_run-vm-container: a podman failure is the recipe's failure" {
 	make_artifact output/qcow2/disk.qcow2
 	STUB_PODMAN_STATUS=125 run_recipe _run-vm-container qcow2 output/qcow2/disk.qcow2
@@ -375,6 +388,15 @@ host_has_ovmf() {
 	[ "$status" -eq 0 ]
 	grep -Fxq "user,id=net0,hostfwd=tcp:127.0.0.1:2223-:22" "${LOGS}/qemu.args"
 	[[ "$output" == *"ssh -p 2223"* ]]
+}
+
+@test "run-vm-qcow2: a taken ssh port is still skipped when ss prints many sockets" {
+	with_ovmf /usr/share/OVMF/OVMF_CODE.fd /usr/share/OVMF/OVMF_VARS.fd
+	make_artifact output/qcow2/disk.qcow2
+	SS_BUSY_PORTS="2222 2223" SS_MANY_SOCKETS=1 run_recipe_ns run-vm-qcow2
+	[ "$status" -eq 0 ]
+	grep -Fxq "user,id=net0,hostfwd=tcp:127.0.0.1:2224-:22" "${LOGS}/qemu.args"
+	[[ "$output" == *"ssh -p 2224"* ]]
 }
 
 @test "run-vm-qcow2: with no display the guest console goes to serial on stdio" {

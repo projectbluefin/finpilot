@@ -333,7 +333,8 @@ _rootful_load_image $target_image=IMAGE_NAME $tag=DEFAULT_TAG:
         ID=$(just sudoif podman images -q --filter reference="${target_image}:${tag}")
         if [[ "$ID" != "$USER_IMG_ID" ]]; then
             # If the image ID is not found or different from user, copy the image from user podman to root podman
-            COPYTMP=$(mktemp -p "${PWD}" -d -t _build_podman_scp.XXXXXXXXXX)
+            # Omit `-t` so GNU mktemp honours `-p "${PWD}"` even when TMPDIR is set.
+            COPYTMP=$(mktemp -p "${PWD}" -d _build_podman_scp.XXXXXXXXXX)
             just sudoif TMPDIR=${COPYTMP} podman image scp ${UID}@localhost::"${target_image}:${tag}" root@localhost::"${target_image}:${tag}"
             rm -rf "${COPYTMP}"
         fi
@@ -370,7 +371,8 @@ _build-bib $target_image $tag $type $config: (_rootful_load_image target_image t
         just sudoif podman tag "${target_image}:${tag}" "${build_image}"
     fi
 
-    BUILDTMP=$(mktemp -p "${PWD}" -d -t _build-bib.XXXXXXXXXX)
+    # Omit `-t` so GNU mktemp honours `-p "${PWD}"` even when TMPDIR is set.
+    BUILDTMP=$(mktemp -p "${PWD}" -d _build-bib.XXXXXXXXXX)
     # This script exits on the first error, so a failed build would otherwise
     # leave the image BIB already wrote inside BUILDTMP behind in the repo root.
     trap 'sudo rm -rf "${BUILDTMP}"' EXIT
@@ -506,9 +508,10 @@ _run-vm $target_image $tag $type:
     trap 'rm -f "${ovmf_vars}"' EXIT
 
     # 2222 is the conventional host port for the guest's sshd, but it is only
-    # free until the first VM takes it.
+    # free until the first VM takes it. Avoid `grep -q` under pipefail: exiting
+    # on the first match can SIGPIPE `ss` and stop the loop on a busy port.
     ssh_port=2222
-    while ss -tunalp 2>/dev/null | grep -q ":${ssh_port} "; do
+    while ss -tunalp 2>/dev/null | grep ":${ssh_port} " >/dev/null; do
         ssh_port=$(( ssh_port + 1 ))
     done
 
@@ -584,8 +587,10 @@ _run-vm-container $type $artifact:
             ;;
     esac
 
+    # Avoid `grep -q` under pipefail: exiting on the first match can SIGPIPE
+    # `ss` and stop the loop on a busy port.
     port=8006
-    while ss -tunalp 2>/dev/null | grep -q ":${port} "; do
+    while ss -tunalp 2>/dev/null | grep ":${port} " >/dev/null; do
         port=$(( port + 1 ))
     done
     echo "==> Web console: http://localhost:${port}"

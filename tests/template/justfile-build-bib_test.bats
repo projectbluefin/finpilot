@@ -104,6 +104,9 @@ EOF
 teardown() {
     chmod -R u+w "${TEST_ROOT}" 2>/dev/null || true
     rm -rf "${TEST_ROOT}"
+    if [[ -n "${AMBIENT_TMPDIR:-}" ]]; then
+        rm -rf "${AMBIENT_TMPDIR}"
+    fi
 }
 
 # Runs a recipe in the sandbox as the calling user. SUDO_USER selects
@@ -296,6 +299,21 @@ bib_run_args() {
     run bash -c "ls -d '${SANDBOX}'/_build-bib.* 2>/dev/null"
     [ "$status" -ne 0 ]
     [ ! -d "${SANDBOX}/output/qcow2" ]
+}
+
+@test "_build-bib stages its temp tree inside the repository even when TMPDIR is set" {
+    # BIB writes a full disk image into BUILDTMP and moves it into output/;
+    # /tmp is often a small tmpfs, so BUILDTMP must stay in the repository
+    # regardless of an exported TMPDIR (GNU mktemp's `-t` lets TMPDIR win over -p).
+    AMBIENT_TMPDIR="$(mktemp -d)"
+    TMPDIR="${AMBIENT_TMPDIR}" run_just build-qcow2
+    [ "$status" -eq 0 ]
+    args="$(bib_run_args)"
+    [[ "${args}" == *"-v ${SANDBOX}/_build-bib."*":/output"* ]]
+    [[ "${args}" != *"${AMBIENT_TMPDIR}"* ]]
+    [ -f "${SANDBOX}/output/qcow2/disk.qcow2" ]
+    run bash -c "ls -d '${SANDBOX}'/_build-bib.* '${AMBIENT_TMPDIR}'/_build-bib.* 2>/dev/null"
+    [ "$status" -ne 0 ]
 }
 
 @test "_build-bib completes with USER unset" {

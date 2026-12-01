@@ -80,6 +80,9 @@ EOF
 
 teardown() {
 	[[ -n "${SANDBOX:-}" ]] && rm -rf "${SANDBOX}"
+	if [[ -n "${AMBIENT_TMPDIR:-}" ]]; then
+		rm -rf "${AMBIENT_TMPDIR}"
+	fi
 }
 
 # Runs a recipe as the unprivileged caller with no ambient sudo or askpass
@@ -121,7 +124,11 @@ refute_logged() {
 }
 
 @test "_rootful_load_image: escalates the scp with TMPDIR inside the repository" {
-	run_recipe just --justfile "${SANDBOX}/Justfile" --working-directory "${SANDBOX}" \
+	# Export an ambient TMPDIR outside the sandbox so `mktemp -p "${PWD}"`
+	# proves it ignores TMPDIR (GNU mktemp's `-t` gives TMPDIR priority over -p).
+	AMBIENT_TMPDIR="$(mktemp -d)"
+	run_recipe TMPDIR="${AMBIENT_TMPDIR}" \
+		just --justfile "${SANDBOX}/Justfile" --working-directory "${SANDBOX}" \
 		_rootful_load_image localhost/finpilot stable
 	[ "$status" -eq 0 ]
 
