@@ -22,11 +22,10 @@ REPO_ROOT="$(cd "${BATS_TEST_DIRNAME}/../.." && pwd)"
 WORKFLOW="${REPO_ROOT}/.github/workflows/release-from-build.yml"
 SCRIPT="${BATS_TEST_TMPDIR}/selection.sh"
 
-# Lift the "Find build artifact for the promoted digest" step's `run: |` block
-# out of the workflow and dedent it.
+# Lift a named step's `run: |` block out of the workflow and dedent it.
 extract_run_block() {
-	awk '
-		!grab && $0 ~ /Find build artifact for the promoted digest/ { looking = 1 }
+	awk -v step="$1" '
+		!grab && index($0, "- name: " step) { looking = 1 }
 		looking && !grab && /run: *\|/ { grab = 1; match($0, /^[ ]*/); base = RLENGTH; next }
 		grab {
 			if ($0 ~ /^[ ]*$/) { print ""; next }
@@ -90,7 +89,7 @@ B_DIGEST="sha256:$(printf 'b%.0s' {1..64})"
 
 setup() {
 	[ -f "${WORKFLOW}" ]
-	extract_run_block >"${SCRIPT}"
+	extract_run_block "Find build artifact for the promoted digest" >"${SCRIPT}"
 	[ -s "${SCRIPT}" ]
 	grep -q 'EXPECTED_DIGEST' "${SCRIPT}"
 }
@@ -119,6 +118,7 @@ setup() {
 	run_id="$(sed -n 's/^run_id=//p' "${gh_output}")"
 
 	[ "${run_id}" = "100" ]
+	[ "$(sed -n 's/^digest=//p' "${gh_output}")" = "${A_DIGEST}" ]
 }
 
 @test "the release fails before publication when no run carries the promoted digest" {
@@ -138,4 +138,42 @@ setup() {
 
 	[ "${status}" -eq 1 ]
 	[[ "${out}" == *"No retained SBOM matches promoted digest"* ]]
+}
+
+@test "release digest remains bound to the selected SBOM when the tag moves" {
+	local bin; bin="$(mktemp -d)"
+	make_gh_stub "${bin}" "${A_DIGEST}" "${B_DIGEST}" "ok"
+	make_skopeo_stub "${bin}"
+	local selected; selected="$(mktemp)"
+	run env STUB_PROMOTED_DIGEST="${A_DIGEST}" STUB_A_DIGEST="${A_DIGEST}" STUB_B_DIGEST="${B_DIGEST}" STUB_BEHAVIOR=ok PATH="${bin}:${PATH}" GH_TOKEN=test GITHUB_OUTPUT="${selected}" BUILD_WORKFLOW=build-image.yml BUILD_BRANCH=main REPOSITORY=projectbluefin/finpilot IMAGE=ghcr.io/projectbluefin/finpilot STREAM_NAME=stable SBOM_ARTIFACT=sbom-finpilot bash "${SCRIPT}"
+	[ "${status}" -eq 0 ]
+	local matched; matched="$(sed -n 's/^digest=//p' "${selected}")"
+	local digest_script; digest_script="$(mktemp)"
+	extract_run_block "Get image digest" >"${digest_script}"
+	grep -Fq 'MATCHED_DIGEST: ${{ steps.build_run.outputs.digest }}' "${WORKFLOW}"
+	local result; result="$(mktemp)"
+	run env MATCHED_DIGEST="${matched}" STUB_PROMOTED_DIGEST="${B_DIGEST}" PATH="${bin}:${PATH}" GITHUB_OUTPUT="${result}" IMAGE=ghcr.io/projectbluefin/finpilot STREAM_NAME=stable bash "${digest_script}"
+	[ "${status}" -eq 0 ]
+	[ "$(sed -n 's/^digest=//p' "${result}")" = "${A_DIGEST}" ]
+}
+
+@test "inline release resolves the digest and rejects failed or malformed lookups" {
+	local bin; bin="$(mktemp -d)"
+	make_skopeo_stub "${bin}"
+	local digest_script; digest_script="$(mktemp)"
+	extract_run_block "Get image digest" >"${digest_script}"
+	local result; result="$(mktemp)"
+	run env MATCHED_DIGEST="" STUB_PROMOTED_DIGEST="${A_DIGEST}" PATH="${bin}:${PATH}" GITHUB_OUTPUT="${result}" IMAGE=ghcr.io/projectbluefin/finpilot STREAM_NAME=stable bash "${digest_script}"
+	[ "${status}" -eq 0 ]
+	[ "$(sed -n 's/^digest=//p' "${result}")" = "${A_DIGEST}" ]
+	for bad in "" "sha256:unknown"; do
+		: >"${result}"
+		run env MATCHED_DIGEST="" STUB_PROMOTED_DIGEST="${bad}" PATH="${bin}:${PATH}" GITHUB_OUTPUT="${result}" IMAGE=ghcr.io/projectbluefin/finpilot STREAM_NAME=stable bash "${digest_script}"
+		[ "${status}" -ne 0 ]
+		[ ! -s "${result}" ]
+	done
+	printf '#!/bin/bash\nexit 1\n' >"${bin}/skopeo"
+	run env MATCHED_DIGEST="" PATH="${bin}:${PATH}" GITHUB_OUTPUT="${result}" IMAGE=ghcr.io/projectbluefin/finpilot STREAM_NAME=stable bash "${digest_script}"
+	[ "${status}" -ne 0 ]
+	[ ! -s "${result}" ]
 }
