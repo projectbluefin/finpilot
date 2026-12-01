@@ -98,12 +98,17 @@ setup() {
 @test "the workflow selects the SBOM by promoted digest, not newest run" {
 	grep -q 'image-digest' "${WORKFLOW}"
 	grep -q 'EXPECTED_DIGEST' "${WORKFLOW}"
-	! grep -q 'gh run list.*--limit 1' "${WORKFLOW}"
+	# The command spans several lines, so match the flag on its own line; the
+	# existing --limit 100 must not match.
+	run grep -qE -- '--limit 1([^0-9]|$)' "${WORKFLOW}"
+	[ "$status" -eq 1 ]
 	# The promoted digest is resolved in-workflow via skopeo on :stable, so the
 	# release does not depend on an output the execute job never forwards.
 	grep -q 'skopeo inspect' "${WORKFLOW}"
-	! grep -q 'promoted_digests' "${WORKFLOW}"
-	! grep -q 'build_digest' "${WORKFLOW}"
+	run grep -q 'promoted_digests' "${WORKFLOW}"
+	[ "$status" -eq 1 ]
+	run grep -q 'build_digest' "${WORKFLOW}"
+	[ "$status" -eq 1 ]
 	! grep -q 'needs.execute.outputs' "${WORKFLOW}"
 }
 
