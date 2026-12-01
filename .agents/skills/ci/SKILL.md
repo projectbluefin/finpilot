@@ -192,8 +192,9 @@ namespace-gated and skipped all 24 cases until issue #660.
 bash exempts a `!`-negated command from `set -e`, so a bare `! grep …` that is
 not the last command of a bats case never fails it. Three such lines in
 `tests/contract/sbom-digest-binding_test.bats` were inert until #868. Write
-`run grep …` then `[ "$status" -eq 1 ]` instead: `run` puts the status in a
-plain command assignment, which `set -e` does see.
+`run grep …` then `[ "$status" -eq 1 ]` instead: `run` records the exit code
+in `$status` without failing, so the following `[ "$status" -eq 1 ]` is what
+fails the case.
 
 Two traps follow when the assertion reads a workflow file.
 
