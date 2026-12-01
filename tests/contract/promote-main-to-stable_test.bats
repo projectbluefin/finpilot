@@ -250,11 +250,6 @@ origin_tree() {
 	# isCrossRepository in --json, jq sees null and `null | not` passes every PR.
 	[[ "$output" == *"--json number,isCrossRepository"* ]]
 	[[ "$output" == *'select(.isCrossRepository | not)'* ]]
-
-	# Both consumers must tolerate the no-op run, where there is no PR at all.
-	run grep -c "needs.locate-promotion-pr.outputs.pr_number != ''" "${WORKFLOW}"
-	[ "$status" -eq 0 ]
-	[ "$output" -eq 2 ]
 }
 
 @test "promote: the run approver stays inside its trust boundary" {

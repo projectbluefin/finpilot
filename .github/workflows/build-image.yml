@@ -239,6 +239,22 @@ jobs:
         with:
           syft-version: v1.44.0
 
+      - name: Install Syft (retry 1)
+        id: setup-syft-retry1
+        if: steps.setup-syft.outcome != 'success'
+        continue-on-error: true
+        uses: anchore/sbom-action/download-syft@e22c389904149dbc22b58101806040fa8d37a610 # v0
+        with:
+          syft-version: v1.44.0
+
+      - name: Install Syft (retry 2)
+        id: setup-syft-retry2
+        if: steps.setup-syft.outcome != 'success' && steps.setup-syft-retry1.outcome != 'success'
+        continue-on-error: true
+        uses: anchore/sbom-action/download-syft@e22c389904149dbc22b58101806040fa8d37a610 # v0
+        with:
+          syft-version: v1.44.0
+
       - name: Generate SBOM from the built image
         id: sbom
         continue-on-error: true
@@ -246,7 +262,7 @@ jobs:
         env:
           IMAGE_NAME: ${{ env.IMAGE_NAME }}
           DEFAULT_TAG: ${{ env.DEFAULT_TAG }}
-          SYFT_CMD: ${{ steps.setup-syft.outputs.cmd }}
+          SYFT_CMD: ${{ steps.setup-syft.outputs.cmd || steps.setup-syft-retry1.outputs.cmd || steps.setup-syft-retry2.outputs.cmd }}
         run: |
           set -euo pipefail
           # Create the directory as the runner user: the digest step below
@@ -330,3 +346,12 @@ jobs:
             echo "**Image size (uncompressed):** ${IMAGE_SIZE_MB} MB"
             echo "**Layer count:** ${LAYER_COUNT}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # The SBOM never blocks publishing (see the comment above Install Syft),
+      # but a build on main without one can't be released. Fail the run at the
+      # very end, after the image is pushed and signed, so it shows red.
+      - name: Fail if main has no SBOM
+        if: always() && github.ref == 'refs/heads/main' && steps.push.outcome == 'success' && steps.sbom-digest.outcome != 'success'
+        run: |
+          echo "::error::No SBOM was recorded for this image. The release will refuse to publish it. Re-run this build, or let the next build replace it before promoting."
+          exit 1
