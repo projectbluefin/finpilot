@@ -41,15 +41,30 @@ extract_run_block() {
 # Build a stub `gh` for a scenario. $1 = output dir, $2 = A digest, $3 = B
 # digest, $4 = "ok" or "a-missing". It lists two successful runs (B newest
 # first, then A) and, on download, writes the run's own digest into
-# <dir>/image-digest (or fails to download when A's artifact is missing). The
-# digests and behavior are injected via environment so the stub body stays a
-# static, single-quoted heredoc with no shell escaping to get wrong.
+# <dir>/image-digest (or fails to download when A's artifact is missing). It
+# honours `--limit` the way `gh run list` does, so a workflow that narrows the
+# list to the newest run sees only B — and a test that insists on the promoted
+# run fails. The digests and behavior are injected via environment so the stub
+# body stays a static, single-quoted heredoc with no shell escaping to get
+# wrong.
 make_gh_stub() {
 	local dir="$1" a_digest="$2" b_digest="$3" behavior="$4"
 	cat >"${dir}/gh" <<'EOF'
 #!/bin/bash
 if [[ "${1}" == "run" && "${2}" == "list" ]]; then
-  printf '%s' '[{"databaseId":200},{"databaseId":100}]'
+  limit=100
+  prev=""
+  for arg in "$@"; do
+    if [[ "${prev}" == "--limit" ]]; then
+      limit="${arg}"
+    fi
+    prev="${arg}"
+  done
+  if [[ "${limit}" -le 1 ]]; then
+    printf '%s' '[{"databaseId":200}]'
+  else
+    printf '%s' '[{"databaseId":200},{"databaseId":100}]'
+  fi
   exit 0
 fi
 if [[ "${1}" == "run" && "${2}" == "download" ]]; then
@@ -98,12 +113,20 @@ setup() {
 @test "the workflow selects the SBOM by promoted digest, not newest run" {
 	grep -q 'image-digest' "${WORKFLOW}"
 	grep -q 'EXPECTED_DIGEST' "${WORKFLOW}"
-	! grep -q 'gh run list.*--limit 1' "${WORKFLOW}"
+	# The run list must not be narrowed to the newest build alone: the promoted
+	# digest can belong to an older run. The `gh run list` call spans several
+	# lines, so match `--limit 1` alone (and not `--limit 100`). A bare `! grep`
+	# cannot fail this test — bash exempts a negated command from `set -e`
+	# unless it is the test's last command — so assert the exit status instead.
+	run grep -Eq -- '--limit[[:space:]=]+1([^0-9]|$)' "${WORKFLOW}"
+	[ "$status" -eq 1 ]
 	# The promoted digest is resolved in-workflow via skopeo on :stable, so the
 	# release does not depend on an output the execute job never forwards.
 	grep -q 'skopeo inspect' "${WORKFLOW}"
-	! grep -q 'promoted_digests' "${WORKFLOW}"
-	! grep -q 'build_digest' "${WORKFLOW}"
+	run grep -q 'promoted_digests' "${WORKFLOW}"
+	[ "$status" -eq 1 ]
+	run grep -q 'build_digest' "${WORKFLOW}"
+	[ "$status" -eq 1 ]
 	! grep -q 'needs.execute.outputs' "${WORKFLOW}"
 }
 
