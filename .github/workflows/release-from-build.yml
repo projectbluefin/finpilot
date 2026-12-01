@@ -3,7 +3,7 @@ name: Reusable Release
 # copied from reusable-release.yml at 41992083f437357010da2ea072ef353d982ae369 (v1);
 # the expanded action references below track the current pin. Finpilot calls this
 # only in image-release (artifact) mode. It differs from that upstream copy in
-# three ways, all to bind the SBOM to the exact promoted image (finpilot #681):
+# four ways, all to bind the SBOM to the exact promoted image (finpilot #681):
 #   * the $/ self-repo action references below are expanded to the pinned
 #     projectbluefin/actions SHA, because this file owns no bootc-build actions;
 #   * the build run is selected by the promoted digest, resolved here via
@@ -12,7 +12,9 @@ name: Reusable Release
 #     by digest), not by the newest successful build, so a later build cannot
 #     have its SBOM attached to an older released image;
 #   * a missing or unbound SBOM fails the run instead of falling back to an
-#     empty inventory.
+#     empty inventory;
+#   * release notes use the digest bound to the SBOM, and inline releases fail
+#     if the image digest cannot be resolved and validated.
 # Supports three modes:
 #   1. Image release (artifact) — find build run, download uploaded SBOM artifact, create release
 #   2. Image release (inline)   — generate SBOM inline with Syft from the live image tag, create release
