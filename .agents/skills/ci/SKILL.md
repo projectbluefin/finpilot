@@ -73,6 +73,9 @@ describes the exact digest that is pushed. The artifact includes an image-digest
 file. The local release-from-build.yml consumer selects a successful build whose
 artifact matches the promoted digest and stops release publication if no match
 is retained or its download fails. There is no empty-SBOM fallback on this path.
+The release notes use the same matched digest, rather than looking up the
+mutable tag again. Inline mode resolves it separately and refuses to publish
+when the lookup fails or returns a malformed digest.
 A build-time scan failure does not fail the build: the SBOM steps are
 `continue-on-error`, each runs only after the previous one succeeded, so the
 image is still pushed and signed, no partial artifact is uploaded, and the
