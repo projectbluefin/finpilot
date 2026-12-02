@@ -189,3 +189,22 @@ mount isolation: `sudoif` resolves `sudo` with `command -v` and the recipes call
 it by name, so one recording stub catches both, and setting `SUDO_USER`
 short-circuits `_rootful_load_image`. The installer-build file was
 namespace-gated and skipped all 24 cases until issue #660.
+
+## Assertions that cannot fail
+
+bash exempts a `!`-negated command from `set -e`, so a bare `! grep …` that is
+not the last command of a bats case never fails it. Three such lines in
+`tests/contract/sbom-digest-binding_test.bats` were inert until #868. Write
+`run grep …` then `[ "$status" -eq 1 ]` instead: `run` records the exit code
+in `$status` without failing, so the following `[ "$status" -eq 1 ]` is what
+fails the case.
+
+Two traps follow when the assertion reads a workflow file.
+
+- Match the flag, not the command line. `gh run list` spans three lines in
+  `release-from-build.yml`, so `grep 'gh run list.*--limit 1'` never matches
+  anything; match `--limit 1` alone, excluding `--limit 100`.
+- A stub has to honour the argument it models. A stub `gh` that returns every
+  run whatever `--limit` says cannot catch a workflow narrowed to the newest
+  run, so the behavioural case passes on the same mutant the textual one
+  guards. Parse the flag in the stub and vary the output.

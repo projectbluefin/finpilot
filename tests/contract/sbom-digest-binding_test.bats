@@ -23,7 +23,10 @@ WORKFLOW="${REPO_ROOT}/.github/workflows/release-from-build.yml"
 SCRIPT="${BATS_TEST_TMPDIR}/selection.sh"
 
 # Lift a named step's `run: |` block out of the workflow and dedent it.
+# $2 overrides the workflow path, so a test can run the step against a
+# deliberately mutated copy.
 extract_run_block() {
+	local workflow="${2:-${WORKFLOW}}"
 	awk -v step="$1" '
 		!grab && index($0, "- name: " step) { looking = 1 }
 		looking && !grab && /run: *\|/ { grab = 1; match($0, /^[ ]*/); base = RLENGTH; next }
@@ -34,21 +37,48 @@ extract_run_block() {
 			if (dedent == 0) { dedent = cur }
 			print substr($0, dedent + 1)
 		}
-	' "${WORKFLOW}"
+	' "${workflow}"
 }
 
 # Build a stub `gh` for a scenario. $1 = output dir, $2 = A digest, $3 = B
-# digest, $4 = "ok" or "a-missing". It lists two successful runs (B newest
-# first, then A) and, on download, writes the run's own digest into
-# <dir>/image-digest (or fails to download when A's artifact is missing). The
-# digests and behavior are injected via environment so the stub body stays a
-# static, single-quoted heredoc with no shell escaping to get wrong.
+# digest, $4 = "ok" or "a-missing". It lists three successful runs — two newer
+# builds (300 and 200, whose artifacts carry B's digest) and the promoted A
+# (100) — and, on download, writes the run's own digest into <dir>/image-digest
+# (or fails to download when artifacts are missing). It honours every spelling
+# of `gh run list`'s limit flag (`--limit N`, `--limit=N`, `-L N`, `-LN`) the
+# way `gh` does, returning only the newest `limit` runs. A workflow that
+# narrows the list below three runs therefore loses A, and a test that insists
+# on the promoted run fails. The digests and behavior are injected via
+# environment so the stub body stays a static, single-quoted heredoc with no
+# shell escaping to get wrong.
 make_gh_stub() {
 	local dir="$1" a_digest="$2" b_digest="$3" behavior="$4"
 	cat >"${dir}/gh" <<'EOF'
 #!/bin/bash
 if [[ "${1}" == "run" && "${2}" == "list" ]]; then
-  printf '%s' '[{"databaseId":200},{"databaseId":100}]'
+  limit=100
+  prev=""
+  for arg in "$@"; do
+    case "${arg}" in
+      --limit=*) limit="${arg#--limit=}" ;;
+      -L[0-9]*) limit="${arg#-L}" ;;
+    esac
+    if [[ "${prev}" == "--limit" || "${prev}" == "-L" ]]; then
+      limit="${arg}"
+    fi
+    prev="${arg}"
+  done
+  if ! [[ "${limit}" =~ ^[0-9]+$ ]]; then
+    echo "stub gh: unreadable limit '${limit}'" >&2
+    exit 2
+  fi
+  runs=(300 200 100)
+  printf '['
+  for ((i = 0; i < ${#runs[@]} && i < limit; i++)); do
+    ((i > 0)) && printf ','
+    printf '{"databaseId":%s}' "${runs[i]}"
+  done
+  printf ']'
   exit 0
 fi
 if [[ "${1}" == "run" && "${2}" == "download" ]]; then
@@ -97,23 +127,32 @@ setup() {
 @test "the workflow selects the SBOM by promoted digest, not newest run" {
 	grep -q 'image-digest' "${WORKFLOW}"
 	grep -q 'EXPECTED_DIGEST' "${WORKFLOW}"
-	! grep -q 'gh run list.*--limit 1' "${WORKFLOW}"
+	# The run list must not be narrowed to the newest build alone: the promoted
+	# digest can belong to an older run. The `gh run list` call spans several
+	# lines, so match `--limit 1` alone (and not `--limit 100`). A bare `! grep`
+	# cannot fail this test — bash exempts a negated command from `set -e`
+	# unless it is the test's last command — so assert the exit status instead.
+	run grep -Eq -- '--limit[[:space:]=]+1([^0-9]|$)' "${WORKFLOW}"
+	[ "$status" -eq 1 ]
 	# The promoted digest is resolved in-workflow via skopeo on :stable, so the
 	# release does not depend on an output the execute job never forwards.
 	grep -q 'skopeo inspect' "${WORKFLOW}"
-	! grep -q 'promoted_digests' "${WORKFLOW}"
-	! grep -q 'build_digest' "${WORKFLOW}"
+	run grep -q 'promoted_digests' "${WORKFLOW}"
+	[ "$status" -eq 1 ]
+	run grep -q 'build_digest' "${WORKFLOW}"
+	[ "$status" -eq 1 ]
 	! grep -q 'needs.execute.outputs' "${WORKFLOW}"
 }
 
-@test "with B newest and A promoted, the loop still selects A" {
+@test "with newer builds after A, the loop still selects the promoted run" {
 	local bin; bin="$(mktemp -d)"
 	make_gh_stub "${bin}" "${A_DIGEST}" "${B_DIGEST}" "ok"
 	make_skopeo_stub "${bin}"
 
 	local gh_output; gh_output="$(mktemp)"
 	local run_id
-	# skopeo reports the promoted digest (A); gh lists B newest first, then A.
+	# skopeo reports the promoted digest (A); gh lists the two newer builds
+	# first, then A, so a list narrowed below three runs loses A.
 	run_id="$(env STUB_PROMOTED_DIGEST="${A_DIGEST}" STUB_A_DIGEST="${A_DIGEST}" STUB_B_DIGEST="${B_DIGEST}" STUB_BEHAVIOR="ok" PATH="${bin}:${PATH}" GH_TOKEN=test GITHUB_OUTPUT="${gh_output}" BUILD_WORKFLOW=build-image.yml BUILD_BRANCH=main REPOSITORY=projectbluefin/finpilot IMAGE=ghcr.io/projectbluefin/finpilot STREAM_NAME=stable SBOM_ARTIFACT=sbom-finpilot bash "${SCRIPT}" 2>/dev/null)"
 	run_id="$(sed -n 's/^run_id=//p' "${gh_output}")"
 
@@ -176,4 +215,33 @@ setup() {
 	run env MATCHED_DIGEST="" PATH="${bin}:${PATH}" GITHUB_OUTPUT="${result}" IMAGE=ghcr.io/projectbluefin/finpilot STREAM_NAME=stable bash "${digest_script}"
 	[ "${status}" -ne 0 ]
 	[ ! -s "${result}" ]
+}
+
+@test "the stub reads the short limit form, so -L 1 cannot hide the promoted run" {
+	local bin; bin="$(mktemp -d)"
+	make_gh_stub "${bin}" "${A_DIGEST}" "${B_DIGEST}" "ok"
+	make_skopeo_stub "${bin}"
+
+	local form workflow script gh_output out status
+	local variant=0
+	for form in "-L 1" "-L1"; do
+		variant=$((variant + 1))
+		workflow="${BATS_TEST_TMPDIR}/workflow-limit-${variant}.yml"
+		script="${BATS_TEST_TMPDIR}/selection-limit-${variant}.sh"
+		sed -E "s/(-L[[:space:]]*|--limit[[:space:]=]+)[0-9]+/${form}/" "${WORKFLOW}" >"${workflow}"
+		run grep -qF -- "${form}" "${workflow}"
+		[ "${status}" -eq 0 ]
+		extract_run_block "Find build artifact for the promoted digest" "${workflow}" >"${script}"
+		[ -s "${script}" ]
+
+		gh_output="$(mktemp)"
+		status=0
+		if out="$(env STUB_PROMOTED_DIGEST="${A_DIGEST}" STUB_A_DIGEST="${A_DIGEST}" STUB_B_DIGEST="${B_DIGEST}" STUB_BEHAVIOR="ok" PATH="${bin}:${PATH}" GH_TOKEN=test GITHUB_OUTPUT="${gh_output}" BUILD_WORKFLOW=build-image.yml BUILD_BRANCH=main REPOSITORY=projectbluefin/finpilot IMAGE=ghcr.io/projectbluefin/finpilot STREAM_NAME=stable SBOM_ARTIFACT=sbom-finpilot bash "${script}" 2>&1)"; then
+			status=0
+		else
+			status=$?
+		fi
+		[ "${status}" -eq 1 ]
+		[[ "${out}" == *"No retained SBOM matches promoted digest"* ]]
+	done
 }
