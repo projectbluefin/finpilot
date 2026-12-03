@@ -73,10 +73,17 @@ describes the exact digest that is pushed. The artifact includes an image-digest
 file. The local release-from-build.yml consumer selects a successful build whose
 artifact matches the promoted digest and stops release publication if no match
 is retained or its download fails. There is no empty-SBOM fallback on this path.
-A build-time scan failure does not fail the build: the SBOM steps are
-`continue-on-error`, each runs only after the previous one succeeded, so the
-image is still pushed and signed, no partial artifact is uploaded, and the
-release for that digest then stops instead of shipping an empty package list.
+The release notes use the same matched digest, rather than looking up the
+mutable tag again. Inline mode resolves it separately and refuses to publish
+when the lookup fails or returns a malformed digest.
+The SBOM steps are `continue-on-error` and each runs only after the previous one
+succeeded, so a failed main scan still permits the image to be pushed and signed
+and no partial artifact is uploaded, but the build fails at its final step when
+no digest was recorded, so it cannot trigger promotion on build completion.
+Syft installation gets two retries; every promotion run (after a green main
+build, daily, or dispatched) also sets a non-required `release/sbom` status by
+matching `:testing` against retained successful build artifacts. Upload failures
+can still leave a green build without an artifact; the status exposes that case.
 The artifact is kept for 90 days, because main only builds when it changes and
 the promoted build can be weeks old when the promotion PR merges.
 
