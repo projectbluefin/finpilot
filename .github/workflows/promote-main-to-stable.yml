@@ -158,8 +158,8 @@ jobs:
   # The reusable declares no workflow-level outputs, so the promotion PR is
   # found by its deterministic head/base pair: reusable-promote-squash derives
   # auto/promote-<source>-to-<target> from the branch-model inputs. A no-op run,
-  # where main and stable already match, has no PR at all. Two jobs need the
-  # number — the approver below and the gate — so look it up once.
+  # where main and stable already match, has no PR at all. Look it up once for
+  # the downstream jobs.
   locate-promotion-pr:
     name: Locate the promotion PR
     needs: [promote, repair-promotion-branch]
@@ -281,3 +281,52 @@ jobs:
       # e2e is ever enabled for this image.
       run_e2e: false
     secrets: inherit
+
+  sbom-check:
+    name: Promotion image has an SBOM
+    needs: [locate-promotion-pr]
+    if: needs.locate-promotion-pr.outputs.pr_number != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+      statuses: write
+      pull-requests: read
+    steps:
+      - name: Check for a retained SBOM matching :testing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ needs.locate-promotion-pr.outputs.pr_number }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ github.event.repository.name }}
+        run: |
+          set -euo pipefail
+          IMAGE="${IMAGE,,}"
+          head_sha=$(gh pr view "${PR_NUMBER}" --repo "${REPOSITORY}" --json headRefOid --jq .headRefOid)
+          expected="$(skopeo inspect --format '{{.Digest}}' "docker://${IMAGE}:testing" 2>/dev/null || echo '')"
+          found=0
+          if [[ "${expected}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            runs=$(gh run list --repo "${REPOSITORY}" --workflow build-image.yml \
+              --branch main --status success --limit 100 --json databaseId)
+            scratch=$(mktemp -d)
+            trap 'rm -rf -- "${scratch}"' EXIT
+            while IFS= read -r run_id; do
+              candidate="${scratch}/${run_id}"
+              gh run download "${run_id}" --repo "${REPOSITORY}" \
+                --name sbom-finpilot --dir "${candidate}" 2>/dev/null || continue
+              [[ -f "${candidate}/image-digest" ]] || continue
+              if [[ "$(<"${candidate}/image-digest")" == "${expected}" ]]; then
+                found=1
+                break
+              fi
+            done < <(jq -r '.[].databaseId' <<<"${runs}")
+          fi
+          if [[ "${found}" == 1 ]]; then
+            state=success; desc="An SBOM matches the image this promotion releases"
+          else
+            state=failure; desc="No SBOM matches :testing; the release will fail. Rebuild main first."
+          fi
+          gh api "repos/${REPOSITORY}/statuses/${head_sha}" \
+            -f state="${state}" -f context="release/sbom" -f description="${desc}"
