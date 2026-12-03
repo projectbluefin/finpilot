@@ -322,3 +322,21 @@ origin_tree() {
 	' "${WORKFLOW}"
 	[ "$status" -eq 0 ]
 }
+
+@test "promote: a failed main build marks release/sbom pending" {
+	# A red main build skips promote and so sbom-check, leaving an earlier green
+	# release/sbom on the promotion PR. A dedicated job must reset it, and it
+	# must hold no write permission beyond statuses.
+	local job
+	job="$(awk '/^  sbom-status-stale:/ { grab = 1; print; next } grab && /^  [^ #]/ { exit } grab' "${WORKFLOW}")"
+	[ -n "${job}" ]
+	[[ "${job}" == *"if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'success'"* ]]
+	[[ "${job}" == *"statuses: write"* ]]
+	[[ "${job}" == *"state=pending"* ]]
+	[[ "${job}" == *'context="release/sbom"'* ]]
+	[[ "${job}" == *"--state open"* ]]
+	[[ "${job}" == *'select(.isCrossRepository | not)'* ]]
+	run grep -E '^      [a-z-]+: write' <<<"${job}"
+	[ "$status" -eq 0 ]
+	[ "$output" = "      statuses: write" ]
+}
