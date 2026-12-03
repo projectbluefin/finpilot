@@ -219,8 +219,9 @@ origin_tree() {
 }
 
 @test "promote: every job names the same promotion branch" {
-	# repair, locate and unblock each hardcode the branch the reusable derives
-	# from source_branch/target_branch. Three copies of one name drift silently:
+	# repair, locate, unblock and sbom-status-stale each hardcode the branch the
+	# reusable derives from source_branch/target_branch. Four copies of one name
+	# drift silently:
 	# the repair would rebuild a branch nobody looks for, and the approver would
 	# approve runs on a branch nobody promotes.
 	local source_branch target_branch
@@ -231,7 +232,7 @@ origin_tree() {
 
 	run grep -c "PROMOTION_BRANCH: auto/promote-${source_branch}-to-${target_branch}$" "${WORKFLOW}"
 	[ "$status" -eq 0 ]
-	[ "$output" -eq 3 ]
+	[ "$output" -eq 4 ]
 
 	# And the PR is looked up against the branch the promotion targets.
 	run grep -F -- "--base ${target_branch}" "${WORKFLOW}"
@@ -321,4 +322,22 @@ origin_tree() {
 		END { finish(); print "checked " checked; exit bad || checked < 1 }
 	' "${WORKFLOW}"
 	[ "$status" -eq 0 ]
+}
+
+@test "promote: a failed main build marks release/sbom pending" {
+	# A red main build skips promote and so sbom-check, leaving an earlier green
+	# release/sbom on the promotion PR. A dedicated job must reset it, and it
+	# must hold no write permission beyond statuses.
+	local job
+	job="$(awk '/^  sbom-status-stale:/ { grab = 1; print; next } grab && /^  [^ #]/ { exit } grab' "${WORKFLOW}")"
+	[ -n "${job}" ]
+	[[ "${job}" == *"if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'success'"* ]]
+	[[ "${job}" == *"statuses: write"* ]]
+	[[ "${job}" == *"state=pending"* ]]
+	[[ "${job}" == *'context="release/sbom"'* ]]
+	[[ "${job}" == *"--state open"* ]]
+	[[ "${job}" == *'select(.isCrossRepository | not)'* ]]
+	run grep -E '^      [a-z-]+: write' <<<"${job}"
+	[ "$status" -eq 0 ]
+	[ "$output" = "      statuses: write" ]
 }

@@ -330,3 +330,41 @@ jobs:
           fi
           gh api "repos/${REPOSITORY}/statuses/${head_sha}" \
             -f state="${state}" -f context="release/sbom" -f description="${desc}"
+
+  # promote is skipped when the triggering main build did not succeed, which
+  # also skips sbom-check, so an earlier green release/sbom would stay on the
+  # promotion PR even though :testing may have no SBOM. Reset it to pending.
+  # This looks the PR up itself because promote's outputs do not exist here.
+  sbom-status-stale:
+    name: Mark the SBOM status stale after a failed main build
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPOSITORY: ${{ github.repository }}
+      PROMOTION_BRANCH: auto/promote-main-to-stable
+    steps:
+      - name: Post a pending release/sbom status on the promotion PR
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Exclude fork PRs: --head filters by branch name only, not owner.
+          head_sha=$(gh pr list \
+            --repo "${REPOSITORY}" \
+            --base stable \
+            --head "${PROMOTION_BRANCH}" \
+            --state open \
+            --json number,isCrossRepository,headRefOid \
+            --jq '[.[] | select(.isCrossRepository | not)][0].headRefOid // empty')
+          if [ -z "${head_sha}" ]; then
+            echo "::notice::No open promotion PR."
+            exit 0
+          fi
+          gh api "repos/${REPOSITORY}/statuses/${head_sha}" \
+            -f state=pending -f context="release/sbom" \
+            -f description="Main build did not succeed; the SBOM is re-checked after the next green build."
