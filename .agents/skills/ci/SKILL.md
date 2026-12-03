@@ -84,6 +84,9 @@ Syft installation gets two retries; every promotion run (after a green main
 build, daily, or dispatched) also sets a non-required `release/sbom` status by
 matching `:testing` against retained successful build artifacts. Upload failures
 can still leave a green build without an artifact; the status exposes that case.
+When a main build finishes without success, the `sbom-status-stale` job resets
+`release/sbom` on the open promotion PR to pending; the next green main build or
+daily promotion run checks it again.
 The artifact is kept for 90 days, because main only builds when it changes and
 the promoted build can be weeks old when the promotion PR merges.
 
