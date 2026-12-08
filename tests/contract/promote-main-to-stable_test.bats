@@ -341,3 +341,11 @@ origin_tree() {
 	[ "$status" -eq 0 ]
 	[ "$output" = "      statuses: write" ]
 }
+
+@test "promote: every push to main builds, so every push refreshes the promotion PR" {
+	# The promotion PR is refreshed when build-image.yml completes. A path
+	# filter there lets a push move main without a build, leaving the PR on an
+	# older tree that execute-release.yml refuses only after it is merged.
+	run grep -E '^[[:space:]]+paths(-ignore)?:' "${REPO_ROOT}/.github/workflows/build-image.yml"
+	[ "$status" -eq 1 ]
+}
