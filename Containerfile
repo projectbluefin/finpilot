@@ -50,7 +50,7 @@ COPY --from=brew /system_files /oci/brew
 
 # Base Image - GNOME included (Fedora official OSTree desktop)
 # Renovate will keep the digest pin up to date.
-FROM quay.io/fedora-ostree-desktops/silverblue:44@sha256:a2a034e4e07a51bb278cd62eef374f605a4f6322c890c1146ab1016d10684a19
+FROM quay.io/fedora-ostree-desktops/silverblue:44@sha256:a5c66b20145222395ed98737cc9b515cfdda711ba1f3e00b54a2da9dce935fb0
 
 # Image identity - these define how bootc, fastfetch, and the ublue ecosystem
 # recognize your image. Change these to match your project name.
