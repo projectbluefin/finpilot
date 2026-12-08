@@ -11,7 +11,7 @@ description: >-
 
 | Workflow | Trigger | Does |
 |---|---|---|
-| `build-image.yml` | push to `main` or `stable`, dispatch | Builds, signs, and pushes the image. |
+| `build-image.yml` | every push to `main` (no path filter), dispatch | Builds, signs, and pushes the image. |
 | `execute-release.yml` | push to `stable` | Promotes the candidate digest. Does not rebuild. |
 | `promote-main-to-stable.yml` | completed `build-image.yml` run on `main`, daily schedule, dispatch | Opens the squash promotion PR and runs the release gate on it. |
 | `pr-validation.yml` | pull request | The `validate` check: shellcheck and hadolint. |
@@ -42,6 +42,16 @@ runs, so it attests the current candidate. The binding comes from
 `execute-release.yml` passing `source_branch: main`, which makes the reusable
 refuse to promote at all once `main` has moved past the promotion commit; a
 manual dispatch is exempt, because that path is deliberate recovery.
+
+`build-image.yml` takes no `paths`/`paths-ignore` filter, on purpose. The
+promotion PR is refreshed only when that build finishes (or on the daily
+schedule), so a push that skips the build moves `main` past the PR's tree, and
+`execute-release.yml` refuses the merged PR after `stable` has already moved
+(finpilot #931: a validator-only change did exactly that). The price is an extra
+build for documentation-only pushes. A path-filtered `push` trigger on the
+promotion workflow would instead fire on mixed commits before their image exists
+(#753). If `main` has moved since the PR was refreshed, run
+`gh workflow run promote-main-to-stable.yml --ref main` before merging.
 
 The release's SBOM is generated at build time, not scanned on the release run.
 `build-image.yml` installs Syft and scans the already-built local image with the
