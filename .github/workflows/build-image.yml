@@ -273,7 +273,7 @@ jobs:
 
       - name: Push to GHCR
         id: push
-        uses: projectbluefin/actions/bootc-build/push-image@14ec598c245fa5039dbc453b3dbd9a2b027ac3fe # v1
+        uses: projectbluefin/actions/bootc-build/push-image@4e7bfee298e7a0f5082cf61bebfcb19d23a55a34 # v1
         with:
           image-name: ${{ env.IMAGE_NAME }}
           tags: ${{ steps.branch-tags.outputs.tags }}
