@@ -8,17 +8,13 @@ name: Build and Push Image
 # promote-main-to-stable.yml opens the scheduled/manual main -> stable promotion
 # PR. execute-release.yml runs the release gate and promotes the candidate.
 #
-# Builds run on push to main only; PR builds are disabled. A change to a
-# workflow the build depends on — build-image, promote, unit tests — still
-# builds, so a break in it is caught. The four validate workflows are PR
-# linting only and never affect the image.
+# Builds run on push to main only; PR builds are disabled. Every push builds,
+# with no path filter: the promotion PR is refreshed when this build finishes,
+# so a skipped build leaves it behind main and execute-release.yml refuses it.
 on:
   push:
     branches:
       - main
-    paths-ignore:
-      - "**.md"
-      - ".github/workflows/*validate*.yml"
   workflow_dispatch:
 
 permissions:
