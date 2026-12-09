@@ -285,8 +285,8 @@ green `Build and Push Image` run and a `:stable-testing` image. Every push to
 ## Failure modes
 
 - **The first build never starts** — Actions were never enabled (step 2).
-- **`validate` is not offered as a check** — it has never run. Push something
-  that is not documentation-only and try again.
+- **`validate` is not offered as a check** — it has never run. Open a
+  pull request against `main` and try again.
 - **Renovate opens no pull requests** — the token is missing, expired, or lacks
   the `workflow` scope (step 5).
 - **The promotion PR never opens** — `stable` does not exist (step 6).
