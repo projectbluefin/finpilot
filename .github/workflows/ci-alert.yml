@@ -73,16 +73,9 @@ jobs:
 
       - name: Check for existing alert issue
         id: find
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          ISSUE_NUM=$(gh api --paginate --slurp \
-            "repos/${{ github.repository }}/issues?state=all&per_page=100" \
-            | jq -r '[.[][] | select(.pull_request == null and .title == "[CI] Build and Push Image failed on main")]
-                  | if length > 1 then error("Multiple CI alert issues match; refusing to select one")
-                    else .[0].number // empty end')
-          echo "issue_number=${ISSUE_NUM:-}" >> "$GITHUB_OUTPUT"
+        uses: projectbluefin/actions/actions/find-alert-issue@4afe8cee0732b44a6dbde7cb8effecf1f09387d4 # v1
+        with:
+          title: "[CI] Build and Push Image failed on main"
 
       - name: Create or reopen alert issue
         if: github.event.workflow_run.conclusion != 'success' && (github.event.workflow_run.conclusion != 'cancelled' || (steps.jobs.outputs.count != '0' && steps.superseded.outputs.found != 'true'))
