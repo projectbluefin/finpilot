@@ -289,9 +289,9 @@ green `Build and Push Image` run and a `:stable-testing` image. Every push to
   pull request against `main` and try again.
 - **Renovate opens no pull requests** — the token is missing, expired, or lacks
   the `workflow` scope (step 5).
-- **The promotion PR never opens** — `stable` does not exist (step 6), or the weekly Tuesday
-  window has not come yet: run Promote main to stable from the Actions tab to
-  open one now.
+- **The promotion PR never opens** — `stable` does not exist (step 6), or the
+  weekly Tuesday window has not come yet: run Promote main to stable from the
+  Actions tab to open one now.
 - **The promotion PR cannot merge** — `stable` requires an approval, or the
   check name is not exactly `validate` (steps 7–8).
 - **The promotion PR is merged by hand** — expected on a personal repository. A
