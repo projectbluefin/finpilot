@@ -207,7 +207,7 @@ origin_tree() {
 
 @test "repair: exits cleanly when there is no promotion branch" {
 	# main and stable already match, so the reusable built no branch. That is
-	# the ordinary daily no-op and must not fail the run.
+	# the ordinary scheduled no-op and must not fail the run.
 	clone_repo
 
 	run_repair
@@ -219,9 +219,9 @@ origin_tree() {
 }
 
 @test "promote: every job names the same promotion branch" {
-	# repair, locate, unblock and sbom-status-stale each hardcode the branch the
-	# reusable derives from source_branch/target_branch. Four copies of one name
-	# drift silently:
+	# open-pr, repair, locate, unblock and sbom-status-stale each hardcode the
+	# branch the reusable derives from source_branch/target_branch. Five copies
+	# of one name drift silently:
 	# the repair would rebuild a branch nobody looks for, and the approver would
 	# approve runs on a branch nobody promotes.
 	local source_branch target_branch
@@ -232,7 +232,7 @@ origin_tree() {
 
 	run grep -c "PROMOTION_BRANCH: auto/promote-${source_branch}-to-${target_branch}$" "${WORKFLOW}"
 	[ "$status" -eq 0 ]
-	[ "$output" -eq 4 ]
+	[ "$output" -eq 5 ]
 
 	# And the PR is looked up against the branch the promotion targets.
 	run grep -F -- "--base ${target_branch}" "${WORKFLOW}"
@@ -274,12 +274,13 @@ origin_tree() {
 	[ "$status" -eq 0 ]
 }
 
-@test "promote: fires after the image build, not on the push itself" {
-	# A push trigger races build-image.yml, which also builds on push to main,
-	# so the release gate could verify the :testing image from the previous
-	# commit (#753). workflow_run matches the build by its display name: if
-	# build-image.yml is ever renamed, GitHub silently stops firing this
-	# workflow, with no failed run to notice. Pin both ends of that link.
+@test "promote: opens weekly on Tuesdays or on dispatch, and refreshes after the image build" {
+	# New promotion PRs open on the Tuesday schedule or a dispatch. The build
+	# trigger stays so an open PR keeps up with main (#931); a push trigger
+	# would race build-image.yml, so the release gate could verify the :testing
+	# image from the previous commit (#753). workflow_run matches the build by
+	# its display name: if build-image.yml is ever renamed, GitHub silently
+	# stops firing this workflow, with no failed run to notice. Pin both ends.
 	local build_name
 	build_name="$(sed -n 's/^name: *//p' "${REPO_ROOT}/.github/workflows/build-image.yml")"
 	[ -n "${build_name}" ]
@@ -288,27 +289,68 @@ origin_tree() {
 	on_block="$(awk '/^on:/ { grab = 1; next } grab && /^[^ #]/ { exit } grab' "${WORKFLOW}")"
 	[ -n "${on_block}" ]
 
+	[[ "${on_block}" == *"cron: \"0 4 * * 2\""* ]]
+	[[ "${on_block}" == *"workflow_dispatch:"* ]]
 	[[ "${on_block}" == *"workflows: [\"${build_name}\"]"* ]]
 	[[ "${on_block}" == *"types: [completed]"* ]]
 	[[ "${on_block}" == *"branches: [main]"* ]]
 	# The racing push trigger must not come back.
 	run grep -E '^  push:' <<<"${on_block}"
 	[ "$status" -eq 1 ]
-	# The daily window and the manual path stay.
-	[[ "${on_block}" == *"schedule:"* ]]
-	[[ "${on_block}" == *"workflow_dispatch:"* ]]
 }
 
-@test "promote: a failed or cancelled build never starts a promotion" {
-	# workflow_run fires on every conclusion. Only the promote job's own `if`
-	# keeps a red build from opening a promotion PR, while schedule and
-	# workflow_dispatch (which carry no workflow_run) must still promote.
-	local promote_if
-	promote_if="$(awk '/^  promote:/ { grab = 1; next } grab && /^  [^ #]/ { exit } grab && /^    if:/' "${WORKFLOW}")"
-	[ -n "${promote_if}" ]
-	[[ "${promote_if}" == *"github.event_name != 'workflow_run'"* ]]
-	[[ "${promote_if}" == *"github.event.workflow_run.conclusion == 'success'"* ]]
+@test "promote: a build-triggered run only refreshes an open PR, and never after a failed build" {
+	# Without this gate every main build would open a promotion PR again,
+	# undoing the weekly cadence. Schedule and dispatch must still promote.
+	local open_pr
+	open_pr="$(awk '/^  open-pr:/ { grab = 1; print; next } grab && /^  [^ #]/ { exit } grab' "${WORKFLOW}")"
+	[ -n "${open_pr}" ]
+	[[ "${open_pr}" == *"PROMOTION_BRANCH: ${PROMOTION_BRANCH}"* ]]
+	[[ "${open_pr}" == *"--state open"* ]]
+	[[ "${open_pr}" == *'select(.isCrossRepository | not)'* ]]
+	# Read-only: it only looks the PR up.
+	run grep -E '^      [a-z-]+: write' <<<"${open_pr}"
+	[ "$status" -eq 1 ]
+	# Never skipped: a skipped job skips every job below it in the needs chain
+	# (repair, locate, gate, sbom-check) unless each adds a status function.
+	run grep -E '^    if:' <<<"${open_pr}"
+	[ "$status" -eq 1 ]
 
+	local promote
+	promote="$(awk '/^  promote:/ { grab = 1; print; next } grab && /^  [^ #]/ { exit } grab' "${WORKFLOW}")"
+	[ -n "${promote}" ]
+	[[ "${promote}" == *"needs: [open-pr]"* ]]
+	[[ "${promote}" == *"if: needs.open-pr.outputs.proceed == 'true'"* ]]
+}
+
+@test "promote: the open-pr decision promotes on schedule and dispatch, and on a green build only with an open PR" {
+	# Run the decision script for real, with gh stubbed on PATH.
+	local script stub out
+	script="$(awk '/^  open-pr:/ { grab = 1 } grab && /^        run: \|/ { body = 1; next } body && /^  [^ ]/ { exit } body' "${WORKFLOW}" | sed 's/^          //')"
+	[ -n "${script}" ]
+	stub="${BATS_TEST_TMPDIR}/bin"
+	mkdir -p "${stub}"
+	printf '#!/usr/bin/env bash\necho "${FAKE_OPEN_COUNT}"\n' >"${stub}/gh"
+	chmod +x "${stub}/gh"
+
+	decide() {
+		out="${BATS_TEST_TMPDIR}/out"
+		: >"${out}"
+		env PATH="${stub}:${PATH}" GITHUB_OUTPUT="${out}" REPOSITORY=o/r \
+			PROMOTION_BRANCH="${PROMOTION_BRANCH}" EVENT_NAME="$1" \
+			BUILD_CONCLUSION="$2" FAKE_OPEN_COUNT="$3" bash -c "${script}" >/dev/null
+		cat "${out}"
+	}
+
+	[ "$(decide schedule '' 0)" = "proceed=true" ]
+	[ "$(decide workflow_dispatch '' 0)" = "proceed=true" ]
+	[ "$(decide workflow_run success 1)" = "proceed=true" ]
+	[ "$(decide workflow_run success 0)" = "proceed=false" ]
+	[ "$(decide workflow_run failure 1)" = "proceed=false" ]
+	[ "$(decide workflow_run cancelled 1)" = "proceed=false" ]
+}
+
+@test "promote: every downstream job gates on promote succeeding" {
 	# A skipped promote must stop the chain: every job that needs promote
 	# gates on its success rather than running on 'skipped'. Checked per job,
 	# so one gated job cannot hide another that runs unconditionally.
