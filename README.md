@@ -104,8 +104,9 @@ those a given package belongs in.
 | `main`   | `:stable-testing` | Testers and release candidates |
 | `stable` | `:stable`         | Production                     |
 
-Merging to `main` publishes `:stable-testing`; the promotion PR that follows
-publishes `:stable` when merged. Promotion verifies the cosign signature on the
+Merging to `main` publishes `:stable-testing`. The promotion PR, opened weekly
+on Tuesdays (or by dispatching `promote-main-to-stable.yml`), publishes
+`:stable` when merged. Promotion verifies the cosign signature on the
 testing image before it reports ready, and refuses to promote at all once `main`
 has moved past the commit the promotion PR was built from.
 
