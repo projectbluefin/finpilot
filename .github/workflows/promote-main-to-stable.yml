@@ -48,11 +48,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # A build-triggered run only refreshes a promotion PR that is already open;
-  # new PRs open on the weekly schedule or a dispatch. Skipped for those events.
+  # Decides whether this run promotes. Schedule and workflow_dispatch always do.
+  # A build-triggered run only refreshes a promotion PR that is already open, so
+  # new PRs open only on the weekly schedule or a dispatch, and a failed or
+  # cancelled build never starts a promotion. This job runs for every event and
+  # is never skipped: a skipped job also skips every job below it in the needs
+  # chain unless each one adds a status function, so a skipped open-pr would
+  # silently skip repair, locate, gate and sbom-check on the weekly run.
   open-pr:
-    name: Find an open promotion PR
-    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+    name: Decide whether to promote
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -61,14 +65,25 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPOSITORY: ${{ github.repository }}
       PROMOTION_BRANCH: auto/promote-main-to-stable
+      EVENT_NAME: ${{ github.event_name }}
+      BUILD_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
     outputs:
-      open: ${{ steps.find.outputs.open }}
+      proceed: ${{ steps.decide.outputs.proceed }}
     steps:
-      - name: Look for an open promotion PR
-        id: find
+      - name: Decide from the event and any open promotion PR
+        id: decide
         shell: bash
         run: |
           set -euo pipefail
+          if [ "${EVENT_NAME}" != "workflow_run" ]; then
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "${BUILD_CONCLUSION}" != "success" ]; then
+            echo "The main build did not succeed (${BUILD_CONCLUSION}); not promoting."
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           # Exclude fork PRs: --head filters by branch name only, not owner.
           count=$(gh pr list \
             --repo "${REPOSITORY}" \
@@ -78,23 +93,18 @@ jobs:
             --json number,isCrossRepository \
             --jq '[.[] | select(.isCrossRepository | not)] | length')
           if [ "${count}" -gt 0 ]; then
-            echo "open=true" >> "$GITHUB_OUTPUT"
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
           else
             echo "No open promotion PR; the next one opens on the weekly schedule."
-            echo "open=false" >> "$GITHUB_OUTPUT"
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
           fi
 
   promote:
     name: Promote main to stable
     needs: [open-pr]
-    # Schedule and workflow_dispatch always promote (open-pr is skipped for
-    # them, hence !cancelled()). A build-triggered run promotes only when open-pr
-    # succeeded and found an open PR, so a failed or cancelled build never
-    # starts a promotion. A skipped promote reports 'skipped' to the downstream
-    # jobs, which already require needs.promote.result == 'success'.
-    if: >-
-      !cancelled() && (github.event_name != 'workflow_run' ||
-      (needs.open-pr.result == 'success' && needs.open-pr.outputs.open == 'true'))
+    # A skipped promote reports 'skipped' to the downstream jobs, which already
+    # require needs.promote.result == 'success'.
+    if: needs.open-pr.outputs.proceed == 'true'
     uses: projectbluefin/actions/.github/workflows/reusable-promote-squash.yml@ffd2dd0d00f3e11e3920bfbc4b0b2213041a5f15 # v1
     with:
       variants: >-

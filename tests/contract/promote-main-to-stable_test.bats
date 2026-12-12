@@ -301,26 +301,53 @@ origin_tree() {
 
 @test "promote: a build-triggered run only refreshes an open PR, and never after a failed build" {
 	# Without this gate every main build would open a promotion PR again,
-	# undoing the weekly cadence. open-pr runs only for a green build, so a red
-	# or cancelled build never starts a promotion, while schedule and dispatch
-	# (which carry no workflow_run) must still promote.
+	# undoing the weekly cadence. Schedule and dispatch must still promote.
 	local open_pr
 	open_pr="$(awk '/^  open-pr:/ { grab = 1; print; next } grab && /^  [^ #]/ { exit } grab' "${WORKFLOW}")"
 	[ -n "${open_pr}" ]
-	[[ "${open_pr}" == *"if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'"* ]]
 	[[ "${open_pr}" == *"PROMOTION_BRANCH: ${PROMOTION_BRANCH}"* ]]
 	[[ "${open_pr}" == *"--state open"* ]]
 	[[ "${open_pr}" == *'select(.isCrossRepository | not)'* ]]
 	# Read-only: it only looks the PR up.
 	run grep -E '^      [a-z-]+: write' <<<"${open_pr}"
 	[ "$status" -eq 1 ]
+	# Never skipped: a skipped job skips every job below it in the needs chain
+	# (repair, locate, gate, sbom-check) unless each adds a status function.
+	run grep -E '^    if:' <<<"${open_pr}"
+	[ "$status" -eq 1 ]
 
 	local promote
 	promote="$(awk '/^  promote:/ { grab = 1; print; next } grab && /^  [^ #]/ { exit } grab' "${WORKFLOW}")"
 	[ -n "${promote}" ]
 	[[ "${promote}" == *"needs: [open-pr]"* ]]
-	[[ "${promote}" == *"github.event_name != 'workflow_run' ||"* ]]
-	[[ "${promote}" == *"needs.open-pr.result == 'success' && needs.open-pr.outputs.open == 'true'"* ]]
+	[[ "${promote}" == *"if: needs.open-pr.outputs.proceed == 'true'"* ]]
+}
+
+@test "promote: the open-pr decision promotes on schedule and dispatch, and on a green build only with an open PR" {
+	# Run the decision script for real, with gh stubbed on PATH.
+	local script stub out
+	script="$(awk '/^  open-pr:/ { grab = 1 } grab && /^        run: \|/ { body = 1; next } body && /^  [^ ]/ { exit } body' "${WORKFLOW}" | sed 's/^          //')"
+	[ -n "${script}" ]
+	stub="${BATS_TEST_TMPDIR}/bin"
+	mkdir -p "${stub}"
+	printf '#!/usr/bin/env bash\necho "${FAKE_OPEN_COUNT}"\n' >"${stub}/gh"
+	chmod +x "${stub}/gh"
+
+	decide() {
+		out="${BATS_TEST_TMPDIR}/out"
+		: >"${out}"
+		env PATH="${stub}:${PATH}" GITHUB_OUTPUT="${out}" REPOSITORY=o/r \
+			PROMOTION_BRANCH="${PROMOTION_BRANCH}" EVENT_NAME="$1" \
+			BUILD_CONCLUSION="$2" FAKE_OPEN_COUNT="$3" bash -c "${script}" >/dev/null
+		cat "${out}"
+	}
+
+	[ "$(decide schedule '' 0)" = "proceed=true" ]
+	[ "$(decide workflow_dispatch '' 0)" = "proceed=true" ]
+	[ "$(decide workflow_run success 1)" = "proceed=true" ]
+	[ "$(decide workflow_run success 0)" = "proceed=false" ]
+	[ "$(decide workflow_run failure 1)" = "proceed=false" ]
+	[ "$(decide workflow_run cancelled 1)" = "proceed=false" ]
 }
 
 @test "promote: every downstream job gates on promote succeeding" {
