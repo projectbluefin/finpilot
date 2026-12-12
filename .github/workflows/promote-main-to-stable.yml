@@ -3,9 +3,10 @@ name: Promote main to stable
 
 # Two-branch model: `main` is the testing branch (publishes :stable-testing and
 # :testing); `stable` is the production branch. The shared factory workflow
-# opens (or refreshes) a squash promotion PR from `main` to `stable` daily, or
-# when a maintainer dispatches it. Merging that PR triggers digest promotion in
-# execute-release.yml; it does not rebuild `:stable`.
+# opens (or refreshes) a squash promotion PR from `main` to `stable` weekly on
+# Tuesdays (matching Bluefin's stable cadence), or when a maintainer dispatches
+# it. Merging that PR triggers digest promotion in execute-release.yml; it does
+# not rebuild `:stable`.
 #
 # Reusable logic lives in projectbluefin/actions — this is a thin caller,
 # matching the pattern in projectbluefin/bluefin and projectbluefin/bluefin-lts.
@@ -13,20 +14,9 @@ name: Promote main to stable
 # org-maintained, and shared with the other image repos (see issues #235/#237).
 
 on:
-  # Promote only after the image has built, never on the push itself.
-  # build-image.yml also fires on push to main and publishes :testing; with a
-  # push trigger this workflow could start the release gate before this commit's
-  # build finished, so the gate verified a stale :testing image (finpilot #753).
-  # workflow_run fires after "Build and Push Image" finishes, and branches:[main]
-  # keeps it to real pushes to main. The schedule and workflow_dispatch paths are
-  # kept so the promotion still runs on its daily window and on demand.
-  workflow_run:
-    workflows: ["Build and Push Image"]
-    types: [completed]
-    branches: [main]
   schedule:
-    # Default daily promotion window. Fork owners may change this cadence.
-    - cron: "0 4 * * *"
+    # Weekly Tuesday promotion window (04:00 UTC), matching Bluefin's stable cadence.
+    - cron: "0 4 * * 2"
   workflow_dispatch:
 
 permissions:
@@ -47,11 +37,6 @@ concurrency:
 jobs:
   promote:
     name: Promote main to stable
-    # Gate promotion on the build. workflow_run fires on any conclusion, so skip
-    # failed or cancelled builds here; a skipped promote reports 'skipped' to the
-    # downstream jobs, which already require needs.promote.result == 'success'.
-    # Schedule and workflow_dispatch have no workflow_run, so they always run.
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     uses: projectbluefin/actions/.github/workflows/reusable-promote-squash.yml@f78f646a43c2002a25353a9b751945464dde6a64 # v1
     with:
       variants: >-
