@@ -13,7 +13,7 @@ description: >-
 |---|---|---|
 | `build-image.yml` | every push to `main` (no path filter), dispatch | Builds, signs, and pushes the image. |
 | `execute-release.yml` | push to `stable` | Promotes the candidate digest. Does not rebuild. |
-| `promote-main-to-stable.yml` | completed `build-image.yml` run on `main`, daily schedule, dispatch | Opens the squash promotion PR and runs the release gate on it. |
+| `promote-main-to-stable.yml` | weekly schedule (Tuesday 04:00 UTC), dispatch; completed `build-image.yml` run on `main` refreshes an already-open PR | Opens the squash promotion PR and runs the release gate on it. |
 | `pr-validation.yml` | pull request | The `validate` check: shellcheck and hadolint. |
 | `pr-build.yml` | pull request, merge queue | The `PR image build` check: builds the image (no push, no signing) and runs the same package scan as main, failing on a broken scan, when the Containerfile, Justfile, `.dockerignore`, `build/`, `custom/`, `build-image.yml` or the workflow itself changes; passes in seconds otherwise. |
 | `validate-brewfiles.yml` | pull request, merge queue | The `Validate Brewfiles` check: Brewfiles, without evaluating them. |
@@ -44,8 +44,8 @@ refuse to promote at all once `main` has moved past the promotion commit; a
 manual dispatch is exempt, because that path is deliberate recovery.
 
 `build-image.yml` takes no `paths`/`paths-ignore` filter, on purpose. The
-promotion PR is refreshed only when that build finishes (or on the daily
-schedule), so a push that skips the build moves `main` past the PR's tree, and
+promotion PR opens on the weekly Tuesday schedule (or a dispatch). While it is
+open, it is refreshed only when that build finishes, so a push that skips the build moves `main` past the PR's tree, and
 `execute-release.yml` refuses the merged PR after `stable` has already moved
 (finpilot #931: a validator-only change did exactly that). The price is an extra
 build for documentation-only pushes. A path-filtered `push` trigger on the
@@ -90,13 +90,13 @@ The SBOM steps are `continue-on-error` and each runs only after the previous one
 succeeded, so a failed main scan still permits the image to be pushed and signed
 and no partial artifact is uploaded, but the build fails at its final step when
 no digest was recorded, so it cannot trigger promotion on build completion.
-Syft installation gets two retries; every promotion run (after a green main
-build, daily, or dispatched) also sets a non-required `release/sbom` status by
+Syft installation gets two retries; every promotion run (weekly, dispatched, or
+after a green main build while a PR is open) also sets a non-required `release/sbom` status by
 matching `:testing` against retained successful build artifacts. Upload failures
 can still leave a green build without an artifact; the status exposes that case.
 When a main build finishes without success, the `sbom-status-stale` job resets
 `release/sbom` on the open promotion PR to pending; the next green main build or
-daily promotion run checks it again.
+scheduled promotion run checks it again.
 The artifact is kept for 90 days, because main only builds when it changes and
 the promoted build can be weeks old when the promotion PR merges.
 
