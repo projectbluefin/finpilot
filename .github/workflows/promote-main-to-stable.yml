@@ -3,10 +3,11 @@ name: Promote main to stable
 
 # Two-branch model: `main` is the testing branch (publishes :stable-testing and
 # :testing); `stable` is the production branch. The shared factory workflow
-# opens (or refreshes) a squash promotion PR from `main` to `stable` weekly on
-# Tuesdays (matching Bluefin's stable cadence), or when a maintainer dispatches
-# it. Merging that PR triggers digest promotion in execute-release.yml; it does
-# not rebuild `:stable`.
+# opens a squash promotion PR from `main` to `stable` weekly on Tuesdays
+# (matching Bluefin's stable cadence), or when a maintainer dispatches it. While
+# that PR is open, each green main build refreshes it, so it never falls behind
+# `main`. Merging that PR triggers digest promotion in execute-release.yml; it
+# does not rebuild `:stable`.
 #
 # Reusable logic lives in projectbluefin/actions — this is a thin caller,
 # matching the pattern in projectbluefin/bluefin and projectbluefin/bluefin-lts.
@@ -14,6 +15,18 @@ name: Promote main to stable
 # org-maintained, and shared with the other image repos (see issues #235/#237).
 
 on:
+  # Refresh an already-open promotion PR after each image build on main.
+  # execute-release.yml refuses a promotion once main has moved past the PR's
+  # commit (finpilot #931), so a PR opened on Tuesday must keep up with main
+  # until it merges. The open-pr job below limits this trigger to refreshing:
+  # it never opens a new PR. It fires after "Build and Push Image" finishes,
+  # never on the push itself: a push trigger would race build-image.yml and the
+  # release gate could verify a stale :testing image (finpilot #753).
+  # branches:[main] keeps it to real pushes to main.
+  workflow_run:
+    workflows: ["Build and Push Image"]
+    types: [completed]
+    branches: [main]
   schedule:
     # Weekly Tuesday promotion window (04:00 UTC), matching Bluefin's stable cadence.
     - cron: "0 4 * * 2"
@@ -35,8 +48,53 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A build-triggered run only refreshes a promotion PR that is already open;
+  # new PRs open on the weekly schedule or a dispatch. Skipped for those events.
+  open-pr:
+    name: Find an open promotion PR
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPOSITORY: ${{ github.repository }}
+      PROMOTION_BRANCH: auto/promote-main-to-stable
+    outputs:
+      open: ${{ steps.find.outputs.open }}
+    steps:
+      - name: Look for an open promotion PR
+        id: find
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Exclude fork PRs: --head filters by branch name only, not owner.
+          count=$(gh pr list \
+            --repo "${REPOSITORY}" \
+            --base stable \
+            --head "${PROMOTION_BRANCH}" \
+            --state open \
+            --json number,isCrossRepository \
+            --jq '[.[] | select(.isCrossRepository | not)] | length')
+          if [ "${count}" -gt 0 ]; then
+            echo "open=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No open promotion PR; the next one opens on the weekly schedule."
+            echo "open=false" >> "$GITHUB_OUTPUT"
+          fi
+
   promote:
     name: Promote main to stable
+    needs: [open-pr]
+    # Schedule and workflow_dispatch always promote (open-pr is skipped for
+    # them, hence !cancelled()). A build-triggered run promotes only when open-pr
+    # succeeded and found an open PR, so a failed or cancelled build never
+    # starts a promotion. A skipped promote reports 'skipped' to the downstream
+    # jobs, which already require needs.promote.result == 'success'.
+    if: >-
+      !cancelled() && (github.event_name != 'workflow_run' ||
+      (needs.open-pr.result == 'success' && needs.open-pr.outputs.open == 'true'))
     uses: projectbluefin/actions/.github/workflows/reusable-promote-squash.yml@ffd2dd0d00f3e11e3920bfbc4b0b2213041a5f15 # v1
     with:
       variants: >-
