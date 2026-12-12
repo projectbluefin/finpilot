@@ -3,9 +3,11 @@ name: Promote main to stable
 
 # Two-branch model: `main` is the testing branch (publishes :stable-testing and
 # :testing); `stable` is the production branch. The shared factory workflow
-# opens (or refreshes) a squash promotion PR from `main` to `stable` daily, or
-# when a maintainer dispatches it. Merging that PR triggers digest promotion in
-# execute-release.yml; it does not rebuild `:stable`.
+# opens a squash promotion PR from `main` to `stable` weekly on Tuesdays
+# (matching Bluefin's stable cadence), or when a maintainer dispatches it. While
+# that PR is open, each green main build refreshes it, so it never falls behind
+# `main`. Merging that PR triggers digest promotion in execute-release.yml; it
+# does not rebuild `:stable`.
 #
 # Reusable logic lives in projectbluefin/actions — this is a thin caller,
 # matching the pattern in projectbluefin/bluefin and projectbluefin/bluefin-lts.
@@ -13,20 +15,21 @@ name: Promote main to stable
 # org-maintained, and shared with the other image repos (see issues #235/#237).
 
 on:
-  # Promote only after the image has built, never on the push itself.
-  # build-image.yml also fires on push to main and publishes :testing; with a
-  # push trigger this workflow could start the release gate before this commit's
-  # build finished, so the gate verified a stale :testing image (finpilot #753).
-  # workflow_run fires after "Build and Push Image" finishes, and branches:[main]
-  # keeps it to real pushes to main. The schedule and workflow_dispatch paths are
-  # kept so the promotion still runs on its daily window and on demand.
+  # Refresh an already-open promotion PR after each image build on main.
+  # execute-release.yml refuses a promotion once main has moved past the PR's
+  # commit (finpilot #931), so a PR opened on Tuesday must keep up with main
+  # until it merges. The open-pr job below limits this trigger to refreshing:
+  # it never opens a new PR. It fires after "Build and Push Image" finishes,
+  # never on the push itself: a push trigger would race build-image.yml and the
+  # release gate could verify a stale :testing image (finpilot #753).
+  # branches:[main] keeps it to real pushes to main.
   workflow_run:
     workflows: ["Build and Push Image"]
     types: [completed]
     branches: [main]
   schedule:
-    # Default daily promotion window. Fork owners may change this cadence.
-    - cron: "0 4 * * *"
+    # Weekly Tuesday promotion window (04:00 UTC), matching Bluefin's stable cadence.
+    - cron: "0 4 * * 2"
   workflow_dispatch:
 
 permissions:
@@ -45,13 +48,63 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Decides whether this run promotes. Schedule and workflow_dispatch always do.
+  # A build-triggered run only refreshes a promotion PR that is already open, so
+  # new PRs open only on the weekly schedule or a dispatch, and a failed or
+  # cancelled build never starts a promotion. This job runs for every event and
+  # is never skipped: a skipped job also skips every job below it in the needs
+  # chain unless each one adds a status function, so a skipped open-pr would
+  # silently skip repair, locate, gate and sbom-check on the weekly run.
+  open-pr:
+    name: Decide whether to promote
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPOSITORY: ${{ github.repository }}
+      PROMOTION_BRANCH: auto/promote-main-to-stable
+      EVENT_NAME: ${{ github.event_name }}
+      BUILD_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+    outputs:
+      proceed: ${{ steps.decide.outputs.proceed }}
+    steps:
+      - name: Decide from the event and any open promotion PR
+        id: decide
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${EVENT_NAME}" != "workflow_run" ]; then
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "${BUILD_CONCLUSION}" != "success" ]; then
+            echo "The main build did not succeed (${BUILD_CONCLUSION}); not promoting."
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Exclude fork PRs: --head filters by branch name only, not owner.
+          count=$(gh pr list \
+            --repo "${REPOSITORY}" \
+            --base stable \
+            --head "${PROMOTION_BRANCH}" \
+            --state open \
+            --json number,isCrossRepository \
+            --jq '[.[] | select(.isCrossRepository | not)] | length')
+          if [ "${count}" -gt 0 ]; then
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No open promotion PR; the next one opens on the weekly schedule."
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+          fi
+
   promote:
     name: Promote main to stable
-    # Gate promotion on the build. workflow_run fires on any conclusion, so skip
-    # failed or cancelled builds here; a skipped promote reports 'skipped' to the
-    # downstream jobs, which already require needs.promote.result == 'success'.
-    # Schedule and workflow_dispatch have no workflow_run, so they always run.
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    needs: [open-pr]
+    # A skipped promote reports 'skipped' to the downstream jobs, which already
+    # require needs.promote.result == 'success'.
+    if: needs.open-pr.outputs.proceed == 'true'
     uses: projectbluefin/actions/.github/workflows/reusable-promote-squash.yml@ffd2dd0d00f3e11e3920bfbc4b0b2213041a5f15 # v1
     with:
       variants: >-
