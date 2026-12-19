@@ -73,7 +73,7 @@ jobs:
 
       - name: Check for existing alert issue
         id: find
-        uses: projectbluefin/actions/actions/find-alert-issue@a106d7bf332134f3ec1d885f6d1bd80f50cde2b2 # v1
+        uses: projectbluefin/actions/actions/find-alert-issue@54bd669c8dd4579d3ed7c0722b8b3e7390a3d93d # v1
         with:
           title: "[CI] Build and Push Image failed on main"
 

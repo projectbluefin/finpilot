@@ -90,7 +90,7 @@ jobs:
 
       - name: Setup runner
         if: steps.decide.outputs.build == '1'
-        uses: projectbluefin/actions/bootc-build/setup-runner@a106d7bf332134f3ec1d885f6d1bd80f50cde2b2 # v1
+        uses: projectbluefin/actions/bootc-build/setup-runner@54bd669c8dd4579d3ed7c0722b8b3e7390a3d93d # v1
         with:
           storage-backend: btrfs
           native-overlay: "true"
@@ -99,7 +99,7 @@ jobs:
 
       - name: Restore DNF cache
         if: steps.decide.outputs.build == '1'
-        uses: projectbluefin/actions/bootc-build/dnf-cache@a106d7bf332134f3ec1d885f6d1bd80f50cde2b2 # v1
+        uses: projectbluefin/actions/bootc-build/dnf-cache@54bd669c8dd4579d3ed7c0722b8b3e7390a3d93d # v1
         with:
           action: restore
           cache-name: ${{ env.IMAGE_NAME }}
