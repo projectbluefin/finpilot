@@ -3,7 +3,7 @@ name: Reusable Release
 # copied from reusable-release.yml at 41992083f437357010da2ea072ef353d982ae369 (v1);
 # the expanded action references below track the current pin. Finpilot calls this
 # only in image-release (artifact) mode. It differs from that upstream copy in
-# four ways, all to bind the SBOM to the exact promoted image (finpilot #681):
+# these ways, to bind the release to the exact promoted image (finpilot #681):
 #   * the $/ self-repo action references below are expanded to the pinned
 #     projectbluefin/actions SHA, because this file owns no bootc-build actions;
 #   * the build run is selected by the promoted digest, resolved here via
@@ -14,7 +14,9 @@ name: Reusable Release
 #   * a missing or unbound SBOM fails the run instead of falling back to an
 #     empty inventory;
 #   * release notes use the digest bound to the SBOM, and inline releases fail
-#     if the image digest cannot be resolved and validated.
+#     if the image digest cannot be resolved and validated;
+#   * the release tag and generated notes target the matched build run's commit,
+#     in place of upstream's caller-supplied target_sha input (finpilot #1034).
 # Supports three modes:
 #   1. Image release (artifact) — find build run, download uploaded SBOM artifact, create release
 #   2. Image release (inline)   — generate SBOM inline with Syft from the live image tag, create release
@@ -333,10 +335,10 @@ jobs:
           [[ "${EXPECTED_DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]
           runs=$(gh run list --repo "${REPOSITORY}" \
             --workflow "${BUILD_WORKFLOW}" --branch "${BUILD_BRANCH}" \
-            --status success --limit 100 --json databaseId)
+            --status success --limit 100 --json databaseId,headSha)
           scratch=$(mktemp -d)
           trap 'rm -rf -- "${scratch}"' EXIT
-          while IFS= read -r run_id; do
+          while read -r run_id head_sha; do
             candidate="${scratch}/${run_id}"
             if ! gh run download "${run_id}" --repo "${REPOSITORY}" \
               --name "${SBOM_ARTIFACT}" --dir "${candidate}"; then
@@ -350,9 +352,10 @@ jobs:
             if [[ "$(<"${candidate}/image-digest")" == "${EXPECTED_DIGEST}" ]]; then
               echo "run_id=${run_id}" >> "$GITHUB_OUTPUT"
               echo "digest=${EXPECTED_DIGEST}" >> "$GITHUB_OUTPUT"
+              echo "head_sha=${head_sha}" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-          done < <(jq -r '.[].databaseId' <<<"${runs}")
+          done < <(jq -r '.[] | "\(.databaseId) \(.headSha)"' <<<"${runs}")
           echo "::error::No retained SBOM matches promoted digest ${EXPECTED_DIGEST}"
           exit 1
 
@@ -442,6 +445,9 @@ jobs:
         with:
           sbom-path: sbom-current/${{ steps.image_name.outputs.image_name }}.sbom.json
           tag: ${{ steps.meta.outputs.tag }}
+          # Tag the commit the released image was built from, not whatever the
+          # default branch points at by now. Empty in inline mode (no build run).
+          target-sha: ${{ steps.build_run.outputs.head_sha }}
           title: ${{ steps.meta.outputs.title }}
           image: ${{ needs.normalize-image.outputs.image }}
           digest: ${{ steps.digest.outputs.digest }}

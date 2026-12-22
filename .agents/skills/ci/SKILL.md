@@ -86,6 +86,12 @@ is retained or its download fails. There is no empty-SBOM fallback on this path.
 The release notes use the same matched digest, rather than looking up the
 mutable tag again. Inline mode resolves it separately and refuses to publish
 when the lookup fails or returns a malformed digest.
+The release tag and generated notes target the matched build run's commit on
+`main`, not the default branch head at release time. Do not target the `stable`
+squash commit: the notes' merged-PR list would lose the individual `main` PRs
+(finpilot #1034). `create-release` fails if today's tag already exists on a
+different commit, so a second same-day release of a newer build needs the old
+release and tag dealt with by a maintainer first.
 The SBOM steps are `continue-on-error` and each runs only after the previous one
 succeeded, so a failed main scan still permits the image to be pushed and signed
 and no partial artifact is uploaded, but the build fails at its final step when
