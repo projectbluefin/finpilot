@@ -438,7 +438,7 @@ jobs:
           path: sbom-current
 
       - name: Create release
-        uses: projectbluefin/actions/bootc-build/create-release@23cbbfe2854016228ed2e65731764ab8f3be228e # v1
+        uses: projectbluefin/actions/bootc-build/create-release@9a8faac56515bf8a528472724b3de07724c36959 # v1
         with:
           sbom-path: sbom-current/${{ steps.image_name.outputs.image_name }}.sbom.json
           tag: ${{ steps.meta.outputs.tag }}
@@ -474,7 +474,7 @@ jobs:
 
       - name: Generate release notes
         id: release-notes
-        uses: projectbluefin/actions/bootc-build/generate-release-notes@23cbbfe2854016228ed2e65731764ab8f3be228e # v1
+        uses: projectbluefin/actions/bootc-build/generate-release-notes@9a8faac56515bf8a528472724b3de07724c36959 # v1
         with:
           tag: ${{ inputs.tag }}
           output-file: CHANGELOG.md
@@ -499,7 +499,7 @@ jobs:
           EOF
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: ${{ inputs.tag }}
           name: ${{ inputs.tag }}
