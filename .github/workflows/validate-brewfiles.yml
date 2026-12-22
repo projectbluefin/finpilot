@@ -15,12 +15,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Homebrew
-        uses: Homebrew/actions/setup-homebrew@9938643fc0d849caeb9950072e7d54294e160eb2 # main
+        uses: Homebrew/actions/setup-homebrew@adc387859055a3361ce97cd8b835d79563269a3f # main
 
       - name: Install just
         env:
           # renovate: datasource=github-releases depName=casey/just
-          JUST_VERSION: "1.59.0"
+          JUST_VERSION: "1.60.0"
         run: |
           set -euo pipefail
           base="https://github.com/casey/just/releases/download/${JUST_VERSION}"
