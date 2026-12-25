@@ -34,4 +34,7 @@ jobs:
           older-than: 90 days
           keep-n-tagged: 7
           keep-n-untagged: 7
+          # The tags installed systems and the promotion follow. Age alone would
+          # delete :stable once it goes 90 days without a promotion.
+          exclude-tags: stable,stable-testing,testing
           github-token: ${{ secrets.GITHUB_TOKEN }}
