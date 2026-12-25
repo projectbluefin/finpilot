@@ -441,7 +441,7 @@ jobs:
           path: sbom-current
 
       - name: Create release
-        uses: projectbluefin/actions/bootc-build/create-release@9a8faac56515bf8a528472724b3de07724c36959 # v1
+        uses: projectbluefin/actions/bootc-build/create-release@3987b5dd25e7e22b545cc275f3176ea74fc085ad # v1
         with:
           sbom-path: sbom-current/${{ steps.image_name.outputs.image_name }}.sbom.json
           tag: ${{ steps.meta.outputs.tag }}
@@ -480,7 +480,7 @@ jobs:
 
       - name: Generate release notes
         id: release-notes
-        uses: projectbluefin/actions/bootc-build/generate-release-notes@9a8faac56515bf8a528472724b3de07724c36959 # v1
+        uses: projectbluefin/actions/bootc-build/generate-release-notes@3987b5dd25e7e22b545cc275f3176ea74fc085ad # v1
         with:
           tag: ${{ inputs.tag }}
           output-file: CHANGELOG.md
