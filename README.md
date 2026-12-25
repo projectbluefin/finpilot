@@ -67,7 +67,8 @@ _Last updated: [date]_
 - A build on every push to `main`, publishing `:stable-testing`
 - Renovate through `projectbluefin/actions`, updating pinned actions and image
   digests every six hours
-- Images older than 90 days pruned automatically
+- Images older than 90 days pruned automatically, never the current `:stable` or
+  `:stable-testing`
 - Pull requests validated for shellcheck, hadolint, Brewfiles, Flatpaks,
   Justfiles, and Renovate config
 - Keyless OIDC signing on every published image, enforced at promotion
