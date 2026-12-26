@@ -648,6 +648,17 @@ spawn-vm rebuild="0" type="qcow2" ram="6G":
         exit 1
     fi
 
+    # vmspawn reads every image as raw unless told otherwise, and only
+    # systemd 260 and later can be told.
+    format_args=()
+    if [[ "{{ type }}" == "qcow2" ]]; then
+        if [[ "$(systemd-vmspawn --help 2>/dev/null)" != *"--image-format"* ]]; then
+            echo "ERROR: this systemd-vmspawn cannot boot qcow2 (needs systemd 260); use 'just spawn-vm 0 raw' or 'just run-vm-qcow2' instead" >&2
+            exit 1
+        fi
+        format_args=(--image-format=qcow2)
+    fi
+
     if [[ "{{ rebuild }}" -eq 1 ]]; then
         echo "Rebuilding the {{ type }} image"
         just "build-{{ type }}"
@@ -666,6 +677,7 @@ spawn-vm rebuild="0" type="qcow2" ram="6G":
       --ram=$(echo {{ ram }}| /usr/bin/numfmt --from=iec) \
       --network-user-mode \
       --vsock=false --pass-ssh-key=false \
+      "${format_args[@]}" \
       -i "$(realpath "${artifact}")"
 
 # The repository's shell scripts: the *.sh files git tracks. Single definition
