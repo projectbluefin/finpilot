@@ -114,6 +114,10 @@ exit 0
 EOF
 	stub systemd-vmspawn <<'EOF'
 #!/usr/bin/env bash
+if [[ "$1" == --help ]]; then
+	echo "     --image-format=FORMAT  Specify disk image format"
+	exit 0
+fi
 printf '%s\n' "$@" >"${LOGS}/vmspawn.args"
 EOF
 
@@ -471,6 +475,7 @@ host_has_ovmf() {
 	grep -Fxq -- "--ram=2147483648" "${args}"
 	[ "$(arg_after "${args}" -i)" = "${SANDBOX}/output/image/disk.raw" ]
 	grep -Fxq -- "--network-user-mode" "${args}"
+	[ "$(grep -c -- '^--image-format' "${args}")" -eq 0 ]
 	[ ! -e "${LOGS}/build.log" ]
 }
 
@@ -481,5 +486,20 @@ host_has_ovmf() {
 	[ "$status" -eq 0 ]
 	[ "$(cat "${LOGS}/build.log")" = "build-qcow2" ]
 	[ "$(arg_after "${LOGS}/vmspawn.args" -i)" = "${SANDBOX}/output/qcow2/disk.qcow2" ]
+	grep -Fxq -- "--image-format=qcow2" "${LOGS}/vmspawn.args"
 	grep -Fxq -- "--ram=6442450944" "${LOGS}/vmspawn.args"
+}
+
+@test "spawn-vm: qcow2 is refused before a build when vmspawn cannot be told the format" {
+	stub systemd-vmspawn <<'EOF'
+#!/usr/bin/env bash
+[[ "$1" == --help ]] && exit 0
+printf '%s\n' "$@" >"${LOGS}/vmspawn.args"
+EOF
+	with_writable_kvm
+	run_recipe_ns spawn-vm 1 qcow2
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"needs systemd 260"*"just spawn-vm 0 raw"*"just run-vm-qcow2"* ]]
+	[ ! -e "${LOGS}/build.log" ]
+	[ ! -e "${LOGS}/vmspawn.args" ]
 }
