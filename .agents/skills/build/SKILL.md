@@ -43,6 +43,11 @@ just check            # verify Justfile syntax
 and is overridable by the `IMAGE_NAME` environment variable; CI sets that from
 the repository name.
 
+`just spawn-vm` boots through `systemd-vmspawn`, which reads every disk as raw
+unless `--image-format=qcow2` is passed. That option needs systemd 260, so on
+older hosts (Fedora 44 has 259) use `just spawn-vm 0 raw` or
+`just run-vm-qcow2`.
+
 `build-iso` gives installed machines a `bootc` origin built from the image's
 `image-info.json` `image-ref` plus the tag you pass, e.g. `just build-iso
 ghcr.io/projectbluefin/finpilot stable`. Never read the channel from the baked
