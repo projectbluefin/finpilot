@@ -116,3 +116,22 @@ decide() {
 	decide merge_group "${BASE}"
 	[ "$(cat "${GITHUB_OUTPUT}")" = "build=1" ]
 }
+
+@test "pr-build: moving a file out of a build directory builds the image" {
+	commit_file build/30-example.sh
+	BASE="$(git rev-parse HEAD)"
+	git checkout -q -B pr
+	mkdir -p docs
+	git mv build/30-example.sh docs/30-example.sh
+	git commit -q -m "move"
+	git checkout -q main
+	git merge -q --no-ff -m "merge pr" pr
+	decide pull_request
+	[ "$(cat "${GITHUB_OUTPUT}")" = "build=1" ]
+}
+
+@test "pr-build: an unreadable base fails instead of skipping the build" {
+	EVENT_NAME=merge_group MERGE_GROUP_BASE="$(printf '1%.0s' {1..40})" \
+		GITHUB_OUTPUT=/dev/null GITHUB_STEP_SUMMARY=/dev/null run bash "${SCRIPT}"
+	[ "$status" -ne 0 ]
+}

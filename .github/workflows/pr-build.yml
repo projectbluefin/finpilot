@@ -68,6 +68,9 @@ jobs:
             # the pull request's own change.
             base="$(git rev-parse HEAD^1)"
           fi
+          # --no-renames: a file moved out of build/ or custom/ must still list its
+          # old path. Assigned first so that a failed diff fails the step.
+          changed="$(git diff --no-renames --name-only "${base}" HEAD)"
           build=0
           while IFS= read -r f; do
             case "${f}" in
@@ -76,7 +79,7 @@ jobs:
                 build=1
                 ;;
             esac
-          done < <(git diff --name-only "${base}" HEAD)
+          done <<<"${changed}"
           echo "build=${build}" >> "${GITHUB_OUTPUT}"
           if [[ "${build}" == "0" ]]; then
             echo "No build inputs changed; skipping the image build." | tee -a "${GITHUB_STEP_SUMMARY}"
