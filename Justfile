@@ -2,7 +2,7 @@ export IMAGE_NAME := env("IMAGE_NAME", "finpilot")
 export DEFAULT_TAG := env("DEFAULT_TAG", "stable")
 export PODMAN := env("PODMAN", "podman")
 export REPO_ORG := env("GITHUB_REPOSITORY_OWNER", "projectbluefin")
-export bib_image := env("BIB_IMAGE", "ghcr.io/osbuild/bootc-image-builder:latest@sha256:83e1675a3970f7192f73613ddaf7e8654da5b333beaeebb0b1f6bccf21e417ce")
+export bib_image := env("BIB_IMAGE", "ghcr.io/osbuild/bootc-image-builder:latest@sha256:bf62487981b865e80080668c8777deb496bc32e004f1cbbc074582724ccc4351")
 export qemu_image := env("QEMU_IMAGE", "ghcr.io/qemus/qemu:7.50@sha256:e7f6fda52503a546fd649670ba46e4bc23dc6dcef275bc3fac48877fbbc430df")
 export vm_ram := env("VM_RAM", "8192")
 export vm_cpus := env("VM_CPUS", "4")
@@ -648,6 +648,17 @@ spawn-vm rebuild="0" type="qcow2" ram="6G":
         exit 1
     fi
 
+    # vmspawn reads every image as raw unless told otherwise, and only
+    # systemd 260 and later can be told.
+    format_args=()
+    if [[ "{{ type }}" == "qcow2" ]]; then
+        if [[ "$(systemd-vmspawn --help 2>/dev/null)" != *"--image-format"* ]]; then
+            echo "ERROR: this systemd-vmspawn cannot boot qcow2 (needs systemd 260); use 'just spawn-vm 0 raw' or 'just run-vm-qcow2' instead" >&2
+            exit 1
+        fi
+        format_args=(--image-format=qcow2)
+    fi
+
     if [[ "{{ rebuild }}" -eq 1 ]]; then
         echo "Rebuilding the {{ type }} image"
         just "build-{{ type }}"
@@ -666,6 +677,7 @@ spawn-vm rebuild="0" type="qcow2" ram="6G":
       --ram=$(echo {{ ram }}| /usr/bin/numfmt --from=iec) \
       --network-user-mode \
       --vsock=false --pass-ssh-key=false \
+      "${format_args[@]}" \
       -i "$(realpath "${artifact}")"
 
 # The repository's shell scripts: the *.sh files git tracks. Single definition

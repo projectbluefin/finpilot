@@ -15,14 +15,14 @@ description: >-
 | `execute-release.yml` | push to `stable` | Promotes the candidate digest. Does not rebuild. |
 | `promote-main-to-stable.yml` | weekly schedule (Tuesday 04:00 UTC), dispatch; completed `build-image.yml` run on `main` refreshes an already-open PR | Opens the squash promotion PR and runs the release gate on it. |
 | `pr-validation.yml` | pull request | The `validate` check: shellcheck and hadolint. |
-| `pr-build.yml` | pull request, merge queue | The `PR image build` check: builds the image (no push, no signing) and runs the same package scan as main, failing on a broken scan, when the Containerfile, Justfile, `.dockerignore`, `build/`, `custom/`, `build-image.yml` or the workflow itself changes; passes in seconds otherwise. |
+| `pr-build.yml` | pull request, merge queue | The `PR image build` check: builds the image (no push, no signing) and runs the same package scan as main, failing on a broken scan, when the Containerfile, Justfile, `.dockerignore`, `build/`, `custom/`, `build-image.yml` or the workflow itself changes; passes in seconds otherwise. A moved file counts under both its old and new path, names are read raw (`-z`) because git quotes non-ASCII ones, and a failed diff fails the check. |
 | `validate-brewfiles.yml` | pull request, merge queue | The `Validate Brewfiles` check: Brewfiles, without evaluating them. |
 | `validate-flatpaks.yml` | pull request, merge queue | The `Validate Flatpaks` check: Flatpak preinstall files against Flathub. |
 | `validate-justfiles.yml` | pull request, merge queue | The `Validate Justfiles` check: `just check`. |
 | `validate-renovate.yml` | pull request, merge queue, push | The `Validate Renovate config / Validate Renovate config` check: Renovate config. This is a reusable-workflow caller, so GitHub reports the check context as the caller job name plus the reusable job name; use this full two-part name when setting the required check. |
 | `unit-tests.yml` | push, pull request, merge queue | The `BATS unit tests` check. |
 | `renovate.yml` | schedule, config change | Runs Renovate. |
-| `clean.yml` | schedule | Deletes images older than 90 days. |
+| `clean.yml` | schedule | Deletes images older than 90 days, except those tagged `stable`, `stable-testing` or `testing`. A new channel tag has to be added to its `exclude-tags`. |
 
 Most are thin callers of reusable workflows in `projectbluefin/actions`.
 
@@ -86,6 +86,12 @@ is retained or its download fails. There is no empty-SBOM fallback on this path.
 The release notes use the same matched digest, rather than looking up the
 mutable tag again. Inline mode resolves it separately and refuses to publish
 when the lookup fails or returns a malformed digest.
+The release tag and generated notes target the matched build run's commit on
+`main`, not the default branch head at release time. Do not target the `stable`
+squash commit: the notes' merged-PR list would lose the individual `main` PRs
+(finpilot #1034). `create-release` fails if today's tag already exists on a
+different commit, so a second same-day release of a newer build needs the old
+release and tag dealt with by a maintainer first.
 The SBOM steps are `continue-on-error` and each runs only after the previous one
 succeeded, so a failed main scan still permits the image to be pushed and signed
 and no partial artifact is uploaded, but the build fails at its final step when

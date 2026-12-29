@@ -28,10 +28,13 @@ jobs:
           echo "name=${name,,}" >> "${GITHUB_OUTPUT}"
 
       - name: Cleanup old images
-        uses: projectbluefin/actions/bootc-build/ghcr-cleanup@9a8faac56515bf8a528472724b3de07724c36959 # v1
+        uses: projectbluefin/actions/bootc-build/ghcr-cleanup@e59e7c9c255dac05f3b0ce3e8679dfd3a8498c5f # v1
         with:
           packages: ${{ steps.package.outputs.name }}
           older-than: 90 days
           keep-n-tagged: 7
           keep-n-untagged: 7
+          # The tags installed systems and the promotion follow. Age alone would
+          # delete :stable once it goes 90 days without a promotion.
+          exclude-tags: stable,stable-testing,testing
           github-token: ${{ secrets.GITHUB_TOKEN }}
