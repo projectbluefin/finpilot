@@ -76,7 +76,8 @@ if [[ "${1}" == "run" && "${2}" == "list" ]]; then
   printf '['
   for ((i = 0; i < ${#runs[@]} && i < limit; i++)); do
     ((i > 0)) && printf ','
-    printf '{"databaseId":%s}' "${runs[i]}"
+    # headSha is the run id padded to 40 characters, so each run is distinct.
+    printf '{"databaseId":%s,"headSha":"%040d"}' "${runs[i]}" "${runs[i]}"
   done
   printf ']'
   exit 0
@@ -158,6 +159,12 @@ setup() {
 
 	[ "${run_id}" = "100" ]
 	[ "$(sed -n 's/^digest=//p' "${gh_output}")" = "${A_DIGEST}" ]
+	# The commit of the matched run, not of a newer one (finpilot #1034).
+	[ "$(sed -n 's/^head_sha=//p' "${gh_output}")" = "$(printf '%040d' 100)" ]
+}
+
+@test "the release tag targets the commit of the build that was matched" {
+	grep -Fq 'target-sha: ${{ steps.build_run.outputs.head_sha }}' "${WORKFLOW}"
 }
 
 @test "the release fails before publication when no run carries the promoted digest" {
