@@ -69,17 +69,22 @@ jobs:
             base="$(git rev-parse HEAD^1)"
           fi
           # --no-renames: a file moved out of build/ or custom/ must still list its
-          # old path. Assigned first so that a failed diff fails the step.
-          changed="$(git diff --no-renames --name-only "${base}" HEAD)"
+          # old path. -z: git otherwise quotes a name holding non-ASCII or special
+          # characters, and the quoted name matches no pattern below. Written to a
+          # file first so that a failed diff fails the step.
+          changed="$(mktemp)"
+          git diff --no-renames --name-only -z "${base}" HEAD >"${changed}"
           build=0
-          while IFS= read -r f; do
+          while IFS= read -r -d '' f; do
             case "${f}" in
               Containerfile | Justfile | .dockerignore | build/* | custom/* | .github/workflows/pr-build.yml | .github/workflows/build-image.yml)
-                echo "Build input changed: ${f}"
+                # %q: a line break in a name must not start a new log line, which
+                # the runner could read as a workflow command.
+                printf 'Build input changed: %q\n' "${f}"
                 build=1
                 ;;
             esac
-          done <<<"${changed}"
+          done <"${changed}"
           echo "build=${build}" >> "${GITHUB_OUTPUT}"
           if [[ "${build}" == "0" ]]; then
             echo "No build inputs changed; skipping the image build." | tee -a "${GITHUB_STEP_SUMMARY}"

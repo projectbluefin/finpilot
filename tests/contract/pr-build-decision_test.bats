@@ -130,6 +130,26 @@ decide() {
 	[ "$(cat "${GITHUB_OUTPUT}")" = "build=1" ]
 }
 
+@test "pr-build: a build input with an unusual character in its name builds the image" {
+	# git quotes each of these names unless it is asked for raw ones.
+	for path in custom/é.conf 'custom/a"b.conf' 'build/a\b.sh' $'custom/a\tb.conf' $'custom/a\nb.conf'; do
+		git checkout -q -B main "${BASE}"
+		merge_pr_changing "${path}"
+		decide pull_request
+		if [ "$(cat "${GITHUB_OUTPUT}")" != "build=1" ]; then
+			printf 'FAIL: a change to %q does not build the image\n' "${path}" >&2
+			return 1
+		fi
+	done
+}
+
+@test "pr-build: a line break in a file name cannot start a log line" {
+	merge_pr_changing $'custom/a\n::error::b.conf'
+	decide pull_request
+	[ "$(cat "${GITHUB_OUTPUT}")" = "build=1" ]
+	! grep -q '^::' <<<"${output}"
+}
+
 @test "pr-build: an unreadable base fails instead of skipping the build" {
 	EVENT_NAME=merge_group MERGE_GROUP_BASE="$(printf '1%.0s' {1..40})" \
 		GITHUB_OUTPUT=/dev/null GITHUB_STEP_SUMMARY=/dev/null run bash "${SCRIPT}"
