@@ -32,3 +32,17 @@ workflow_name() {
         fi
     done
 }
+
+@test "ci alert: the release job only accepts trusted triggers, never pull requests" {
+    job="$(sed -n '/^  release-alert:/,/^    runs-on:/p' "${ALERT}")"
+    for event in push schedule workflow_dispatch workflow_run; do
+        if ! grep -F "github.event.workflow_run.event == '${event}'" <<<"${job}" >/dev/null; then
+            printf 'FAIL: release-alert does not allow event %s\n' "${event}" >&2
+            return 1
+        fi
+    done
+    if grep -E "pull_request" <<<"${job}" | grep -v '^ *#' >/dev/null; then
+        printf 'FAIL: release-alert must not accept pull_request runs\n' >&2
+        return 1
+    fi
+}

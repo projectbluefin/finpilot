@@ -149,10 +149,16 @@ jobs:
           fi
 
   # One alert issue per release workflow. Any trigger can raise one.
+  # Only runs from trusted triggers count: a pull request run (including from a
+  # fork) must not open, reopen or close a release alert.
   release-alert:
     if: >-
       (github.event.workflow_run.name == 'Execute Release' ||
        github.event.workflow_run.name == 'Promote main to stable') &&
+      (github.event.workflow_run.event == 'push' ||
+       github.event.workflow_run.event == 'schedule' ||
+       github.event.workflow_run.event == 'workflow_dispatch' ||
+       github.event.workflow_run.event == 'workflow_run') &&
       (github.event.workflow_run.conclusion == 'failure' ||
        github.event.workflow_run.conclusion == 'timed_out' ||
        github.event.workflow_run.conclusion == 'success')
