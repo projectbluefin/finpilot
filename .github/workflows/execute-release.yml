@@ -72,7 +72,7 @@ jobs:
       issues: write
       packages: write
       pull-requests: write
-    uses: projectbluefin/actions/.github/workflows/reusable-execute-release.yml@6051b9adedddc574700caf514cc2be611d632419 # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-execute-release.yml@e59e7c9c255dac05f3b0ce3e8679dfd3a8498c5f # v1
     with:
       registry: ghcr.io/${{ github.repository_owner }}
       variants: >-
