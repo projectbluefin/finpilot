@@ -1,9 +1,10 @@
 name: CI alert
 
 on:
-  # The job handles main push metadata only and never checks out code.
+  # The jobs handle run metadata only and never check out code. Names must match
+  # each workflow's `name:`; tests/contract/ci-alert_test.bats checks them.
   workflow_run: # zizmor: ignore[dangerous-triggers]
-    workflows: ["Build and Push Image"]
+    workflows: ["Build and Push Image", "Execute Release", "Promote main to stable"]
     types: [completed]
 
 permissions:
@@ -12,7 +13,7 @@ permissions:
   issues: write
 
 concurrency:
-  group: ci-alert-main
+  group: ci-alert-${{ github.event.workflow_run.name }}
   cancel-in-progress: false
 
 jobs:
@@ -145,4 +146,61 @@ jobs:
           if [[ "${state}" == "OPEN" ]]; then
             gh issue close "${EXISTING}" --repo "${{ github.repository }}" \
               --comment "Build and Push Image is green on main again: ${RUN_URL}"
+          fi
+
+  # One alert issue per release workflow. Any trigger can raise one.
+  release-alert:
+    if: >-
+      (github.event.workflow_run.name == 'Execute Release' ||
+       github.event.workflow_run.name == 'Promote main to stable') &&
+      (github.event.workflow_run.conclusion == 'failure' ||
+       github.event.workflow_run.conclusion == 'timed_out' ||
+       github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - name: Check for existing alert issue
+        id: find
+        uses: projectbluefin/actions/actions/find-alert-issue@e59e7c9c255dac05f3b0ce3e8679dfd3a8498c5f # v1
+        with:
+          title: "[CI] ${{ github.event.workflow_run.name }} failed"
+
+      - name: Create or reopen alert issue
+        if: github.event.workflow_run.conclusion != 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          NAME: ${{ github.event.workflow_run.name }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          COMMIT: ${{ github.event.workflow_run.head_sha }}
+          EXISTING: ${{ steps.find.outputs.issue_number }}
+        run: |
+          set -euo pipefail
+          body=$(printf '## CI alert: %s failed\n\nWorkflow run: %s\nCommit: `%s`\n\nThe stable image may not have been updated.' "$NAME" "$RUN_URL" "$COMMIT")
+          if [[ -n "$EXISTING" ]]; then
+            gh issue reopen "$EXISTING" --repo "$REPO"
+            gh issue edit "$EXISTING" --repo "$REPO" --body "$body"
+            N="$EXISTING"
+          else
+            N=$(gh issue create --repo "$REPO" --title "[CI] $NAME failed" --body "$body")
+          fi
+          gh issue edit "$N" --repo "$REPO" --add-label kind/bug --add-label priority/important-soon || echo "labels missing; skipped"
+
+      # A build-triggered promotion run can succeed without promoting anything,
+      # so it must not close an alert raised by the weekly or manual run.
+      - name: Close alert issue after a green run
+        if: >-
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.event != 'workflow_run' &&
+          steps.find.outputs.issue_number != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          EXISTING: ${{ steps.find.outputs.issue_number }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          set -euo pipefail
+          state=$(gh issue view "$EXISTING" --repo "$REPO" --json state --jq .state)
+          if [[ "$state" == "OPEN" ]]; then
+            gh issue close "$EXISTING" --repo "$REPO" --comment "Green again: $RUN_URL"
           fi
