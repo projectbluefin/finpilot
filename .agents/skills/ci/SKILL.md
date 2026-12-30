@@ -14,6 +14,7 @@ description: >-
 | `build-image.yml` | every push to `main` (no path filter), dispatch | Builds, signs, and pushes the image. |
 | `execute-release.yml` | push to `stable` | Promotes the candidate digest. Does not rebuild. |
 | `promote-main-to-stable.yml` | weekly schedule (Tuesday 04:00 UTC), dispatch; completed `build-image.yml` run on `main` refreshes an already-open PR | Opens the squash promotion PR and runs the release gate on it. |
+| `ci-alert.yml` | completed `build-image.yml` (pushes to `main` only), `execute-release.yml` or `promote-main-to-stable.yml` run | Opens or reopens one `[CI] … failed` issue per workflow and closes it after a green run. Matches workflows by their `name:`, so rename both sides together. A build-triggered promotion run can raise its alert but not close it, because it can succeed without promoting anything. |
 | `pr-validation.yml` | pull request | The `validate` check: shellcheck and hadolint. |
 | `pr-build.yml` | pull request, merge queue | The `PR image build` check: builds the image (no push, no signing) and runs the same package scan as main, failing on a broken scan, when the Containerfile, Justfile, `.dockerignore`, `build/`, `custom/`, `build-image.yml` or the workflow itself changes; passes in seconds otherwise. A moved file counts under both its old and new path, names are read raw (`-z`) because git quotes non-ASCII ones, and a failed diff fails the check. |
 | `validate-brewfiles.yml` | pull request, merge queue | The `Validate Brewfiles` check: Brewfiles, without evaluating them. |
