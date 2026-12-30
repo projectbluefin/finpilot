@@ -167,7 +167,7 @@ jobs:
     steps:
       - name: Check for existing alert issue
         id: find
-        uses: projectbluefin/actions/actions/find-alert-issue@e59e7c9c255dac05f3b0ce3e8679dfd3a8498c5f # v1
+        uses: projectbluefin/actions/actions/find-alert-issue@d30de6681b419e9af68bd7d033198963f6d9c2d3 # v1
         with:
           title: "[CI] ${{ github.event.workflow_run.name }} failed"
 
