@@ -9,12 +9,17 @@ jobs:
   validate:
     name: Validate Justfiles
     runs-on: ubuntu-latest
+    env:
+      # renovate: datasource=github-releases depName=casey/just
+      JUST_VERSION: "1.60.0"
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Install just
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        with:
+          just-version: ${{ env.JUST_VERSION }}
 
       # `just check` is the single definition of this contract: it covers the
       # root Justfile and every .just file, so the workflow cannot drift from
