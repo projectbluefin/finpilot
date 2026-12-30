@@ -384,6 +384,51 @@ origin_tree() {
 	[ "$output" = "      statuses: write" ]
 }
 
+@test "promote: the SBOM check ignores pull request runs" {
+	# gh run list --branch matches the head branch name only, so a fork pull
+	# request from a branch named main is listed with main's own builds. Its
+	# artifact must never turn release/sbom green (#1080). Run the script for
+	# real: the stub lists one run, of the given event, whose artifact matches.
+	local script="${BATS_TEST_TMPDIR}/sbom-check.sh" stub="${BATS_TEST_TMPDIR}/sbom-bin"
+	extract_run_block "Check for a retained SBOM matching :testing" >"${script}"
+	grep -q 'context="release/sbom"' "${script}"
+	mkdir -p "${stub}"
+	cat >"${stub}/skopeo" <<'EOF'
+#!/usr/bin/env bash
+echo "${FAKE_DIGEST}"
+EOF
+	cat >"${stub}/gh" <<'EOF'
+#!/usr/bin/env bash
+case "$1 $2" in
+"pr view") echo headsha ;;
+"run list")
+	# Like gh, return only the fields --json asks for.
+	while [ "$#" -gt 0 ] && [ "$1" != "--json" ]; do shift; done
+	jq -cn --arg fields "$2" --arg event "${FAKE_EVENT}" \
+		'[{databaseId: 1, event: $event} | with_entries(select(.key | IN($fields | split(",")[])))]'
+	;;
+"run download")
+	mkdir -p "${!#}"
+	echo "${FAKE_DIGEST}" >"${!#}/image-digest"
+	;;
+"api repos/o/r/statuses/headsha") printf '%s\n' "$@" | sed -n 's/^state=//p' ;;
+*) echo "unexpected gh call: $*" >&2; exit 2 ;;
+esac
+EOF
+	chmod +x "${stub}/skopeo" "${stub}/gh"
+
+	sbom_state() {
+		env PATH="${stub}:${PATH}" GH_TOKEN=test REPOSITORY=o/r PR_NUMBER=1 \
+			IMAGE=ghcr.io/o/r FAKE_EVENT="$1" \
+			FAKE_DIGEST="sha256:$(printf 'a%.0s' {1..64})" bash "${script}"
+	}
+
+	[ "$(sbom_state push)" = "success" ]
+	[ "$(sbom_state workflow_dispatch)" = "success" ]
+	[ "$(sbom_state pull_request)" = "failure" ]
+	[ "$(sbom_state pull_request_target)" = "failure" ]
+}
+
 @test "promote: every push to main builds, so every push refreshes the promotion PR" {
 	# The promotion PR is refreshed when build-image.yml completes. A path
 	# filter there lets a push move main without a build, leaving the PR on an

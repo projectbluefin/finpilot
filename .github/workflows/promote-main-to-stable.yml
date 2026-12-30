@@ -361,8 +361,10 @@ jobs:
           expected="$(skopeo inspect --format '{{.Digest}}' "docker://${IMAGE}:testing" 2>/dev/null || echo '')"
           found=0
           if [[ "${expected}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            # --branch matches the head branch name only, so a fork pull request
+            # from a branch named main is listed too. Skip those runs below.
             runs=$(gh run list --repo "${REPOSITORY}" --workflow build-image.yml \
-              --branch main --status success --limit 100 --json databaseId)
+              --branch main --status success --limit 100 --json databaseId,event)
             scratch=$(mktemp -d)
             trap 'rm -rf -- "${scratch}"' EXIT
             while IFS= read -r run_id; do
@@ -374,7 +376,7 @@ jobs:
                 found=1
                 break
               fi
-            done < <(jq -r '.[].databaseId' <<<"${runs}")
+            done < <(jq -r '.[] | select(.event | startswith("pull_request") | not) | .databaseId' <<<"${runs}")
           fi
           if [[ "${found}" == 1 ]]; then
             state=success; desc="An SBOM matches the image this promotion releases"

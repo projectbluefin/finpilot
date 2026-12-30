@@ -100,6 +100,10 @@ Syft installation gets two retries; every promotion run (weekly, dispatched, or
 after a green main build while a PR is open) also sets a non-required `release/sbom` status by
 matching `:testing` against retained successful build artifacts. Upload failures
 can still leave a green build without an artifact; the status exposes that case.
+That lookup skips `pull_request*` runs: `gh run list --branch main` matches the
+head branch name only, so a fork pull request from a branch named `main` is
+listed as well (finpilot #1080). Request `event` and filter on it in any lookup
+that trusts a run's artifact.
 When a main build finishes without success, the `sbom-status-stale` job resets
 `release/sbom` on the open promotion PR to pending; the next green main build or
 scheduled promotion run checks it again.
