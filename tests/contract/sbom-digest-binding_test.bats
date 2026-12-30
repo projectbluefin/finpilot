@@ -72,12 +72,16 @@ if [[ "${1}" == "run" && "${2}" == "list" ]]; then
     echo "stub gh: unreadable limit '${limit}'" >&2
     exit 2
   fi
-  runs=(300 200 100)
+  runs=(400 300 200 100)
   printf '['
   for ((i = 0; i < ${#runs[@]} && i < limit; i++)); do
     ((i > 0)) && printf ','
     # headSha is the run id padded to 40 characters, so each run is distinct.
-    printf '{"databaseId":%s,"headSha":"%040d"}' "${runs[i]}" "${runs[i]}"
+    event="push"
+    # Run 400 is a pull request run (e.g. from a fork) that carries the
+    # promoted digest; the release lookup must never select it.
+    [[ "${runs[i]}" == "400" ]] && event="pull_request"
+    printf '{"databaseId":%s,"headSha":"%040d","event":"%s"}' "${runs[i]}" "${runs[i]}" "${event}"
   done
   printf ']'
   exit 0
@@ -90,7 +94,7 @@ if [[ "${1}" == "run" && "${2}" == "download" ]]; then
     echo "artifact \"sbom-finpilot\" for run ${run_id} not found" >&2
     exit 2
   fi
-  if [[ "${run_id}" == "100" ]]; then
+  if [[ "${run_id}" == "100" || "${run_id}" == "400" ]]; then
     printf '%s\n' "${STUB_A_DIGEST}" > "${dir}/image-digest"
   else
     printf '%s\n' "${STUB_B_DIGEST}" > "${dir}/image-digest"
