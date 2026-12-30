@@ -15,7 +15,7 @@ description: >-
 | `execute-release.yml` | push to `stable` | Promotes the candidate digest. Does not rebuild. |
 | `promote-main-to-stable.yml` | weekly schedule (Tuesday 04:00 UTC), dispatch; completed `build-image.yml` run on `main` refreshes an already-open PR | Opens the squash promotion PR and runs the release gate on it. |
 | `ci-alert.yml` | completed `build-image.yml` (pushes to `main` only), `execute-release.yml` or `promote-main-to-stable.yml` run | Opens or reopens one `[CI] … failed` issue per workflow and closes it after a green run. Matches workflows by their `name:`, so rename both sides together. A build-triggered promotion run can raise its alert but not close it, because it can succeed without promoting anything. |
-| `pr-validation.yml` | pull request | The `validate` check: shellcheck and hadolint. |
+| `pr-validation.yml` | pull request | The `validate` check: shellcheck and hadolint. The `Audit GitHub Actions` check: zizmor at medium severity and confidence. Give rights per job and pass secrets by name. |
 | `pr-build.yml` | pull request, merge queue | The `PR image build` check: builds the image (no push, no signing) and runs the same package scan as main, failing on a broken scan, when the Containerfile, Justfile, `.dockerignore`, `build/`, `custom/`, `build-image.yml` or the workflow itself changes; passes in seconds otherwise. A moved file counts under both its old and new path, names are read raw (`-z`) because git quotes non-ASCII ones, and a failed diff fails the check. |
 | `validate-brewfiles.yml` | pull request, merge queue | The `Validate Brewfiles` check: Brewfiles, without evaluating them. |
 | `validate-flatpaks.yml` | pull request, merge queue | The `Validate Flatpaks` check: Flatpak preinstall files against Flathub. |
@@ -173,11 +173,11 @@ a reusable workflow cannot hold steps, and `jobs.<job_id>.if` cannot read the
 secrets context — `secrets` in a job-level `if` is a parse error, not a skip.
 
 Automerge deliberately covers GitHub Actions SHA bumps, which reverses a guard
-upstream kept. Those SHAs run in jobs holding `packages: write`,
-`id-token: write`, and `secrets: inherit`, and the PR image build runs only when
-the image's inputs change, which an action bump does not (except one in
-`build-image.yml`, a build input since #686), so a bump merges with only
-shellcheck, hadolint, and the test suite having run. Putting the
+upstream kept. Those SHAs run in jobs holding `packages: write` and
+`id-token: write`, and the PR image build runs only when the image's inputs
+change, which an action bump does not (except one in `build-image.yml`, a build
+input since #686), so a bump merges with only shellcheck, hadolint, zizmor, and
+the test suite having run. Putting the
 guard back is one rule — `matchManagers: ["github-actions"]` with
 `automerge: false`.
 

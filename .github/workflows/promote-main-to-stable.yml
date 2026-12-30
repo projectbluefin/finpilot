@@ -23,7 +23,7 @@ on:
   # never on the push itself: a push trigger would race build-image.yml and the
   # release gate could verify a stale :testing image (finpilot #753).
   # branches:[main] keeps it to real pushes to main.
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: ["Build and Push Image"]
     types: [completed]
     branches: [main]
@@ -32,16 +32,7 @@ on:
     - cron: "0 4 * * 2"
   workflow_dispatch:
 
-permissions:
-  # unblock-promotion-checks needs write to approve the check runs GitHub holds
-  # for a bot-authored pull request. The reusable's jobs each declare their own
-  # permissions, so widening the ceiling does not hand actions: write to them.
-  actions: write
-  contents: write
-  issues: write
-  packages: read
-  pull-requests: write
-  statuses: write
+permissions: {}
 
 concurrency:
   group: promote-main-to-stable
@@ -105,6 +96,15 @@ jobs:
     # A skipped promote reports 'skipped' to the downstream jobs, which already
     # require needs.promote.result == 'success'.
     if: needs.open-pr.outputs.proceed == 'true'
+    # The union of what the reusable's jobs declare: GitHub checks a called
+    # workflow's job permissions up front, including jobs that will be skipped.
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      packages: read
+      pull-requests: write
+      statuses: write
     uses: projectbluefin/actions/.github/workflows/reusable-promote-squash.yml@d30de6681b419e9af68bd7d033198963f6d9c2d3 # v1
     with:
       variants: >-
@@ -146,7 +146,6 @@ jobs:
       # Personal-account forks do not have an <owner>/maintainers team.
       # Organization forks can enable this and optionally set `reviewer`.
       request_reviewer: false
-    secrets: inherit
 
   # The reusable rebuilds the promotion branch by overlaying main's tree on
   # stable, then staging the paths git reports as deletions. Git reports a moved
@@ -333,7 +332,6 @@ jobs:
       # the commit-bound E2E check, which run_e2e: false disables. Add them if
       # e2e is ever enabled for this image.
       run_e2e: false
-    secrets: inherit
 
   sbom-check:
     name: Promotion image has an SBOM

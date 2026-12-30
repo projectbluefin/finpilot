@@ -72,3 +72,11 @@ setup() {
 	# The org-wide form is the regression this guards.
 	! grep -rqF 'github.repository_owner }}/[^/]+/\.github' "${REPO_ROOT}/.github/workflows/"
 }
+
+@test "release workflows: no called workflow is handed every secret" {
+	# `secrets: inherit` gives the called workflow every stored secret,
+	# including RENOVATE_TOKEN, which can write workflow files. Pass the ones
+	# a workflow needs by name.
+	run grep -rnE '^[[:space:]]*secrets:[[:space:]]*inherit' "${REPO_ROOT}/.github/workflows/"
+	[ "$status" -eq 1 ]
+}
