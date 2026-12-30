@@ -333,9 +333,11 @@ jobs:
             exit 1
           fi
           [[ "${EXPECTED_DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]
+          # Pull request runs (including fork PRs on a branch named main) are
+          # never a release build: skip them in the jq filter below.
           runs=$(gh run list --repo "${REPOSITORY}" \
             --workflow "${BUILD_WORKFLOW}" --branch "${BUILD_BRANCH}" \
-            --status success --limit 100 --json databaseId,headSha)
+            --status success --limit 100 --json databaseId,headSha,event)
           scratch=$(mktemp -d)
           trap 'rm -rf -- "${scratch}"' EXIT
           while read -r run_id head_sha; do
@@ -355,7 +357,7 @@ jobs:
               echo "head_sha=${head_sha}" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-          done < <(jq -r '.[] | "\(.databaseId) \(.headSha)"' <<<"${runs}")
+          done < <(jq -r '.[] | select(.event | startswith("pull_request") | not) | "\(.databaseId) \(.headSha)"' <<<"${runs}")
           echo "::error::No retained SBOM matches promoted digest ${EXPECTED_DIGEST}"
           exit 1
 
