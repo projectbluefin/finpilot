@@ -119,7 +119,7 @@ on:
         type: boolean
       syft_version:
         description: "Syft version to use when generate_sbom_inline is true"
-        default: "v1.44.0"
+        default: "v1.58.0"
         required: false
         type: string
       checkout_ref:
