@@ -28,7 +28,6 @@ env:
   # IMAGE_REF here only to override the Containerfile deliberately.
   DEFAULT_TAG: "stable"
   PRODUCTION_BRANCH: "stable" # The branch that publishes :stable production images
-  REGISTRY_CACHE_WRITE: "1" # CI always writes the layer cache; local builds stay read-only
   ENABLE_RECHUNKING: "false"
   RECHUNK_MAX_LAYERS: "128"
 

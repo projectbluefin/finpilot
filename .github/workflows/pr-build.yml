@@ -35,8 +35,7 @@ jobs:
     # Pinned to 24.04: projectbluefin/actions' setup-runner hard-asserts
     # `ubuntu-24.04` when adding its resolute apt source (see build-image.yml).
     runs-on: ubuntu-24.04
-    # One build with a cold cache fits well inside this; main's cached build
-    # takes about 25 minutes.
+    # One build fits well inside this; main's build takes about 25 minutes.
     timeout-minutes: 150
     permissions:
       contents: read
