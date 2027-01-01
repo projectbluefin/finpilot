@@ -64,7 +64,7 @@ jobs:
           echo "Resolved shellcheck scope: ${glob}"
 
       - name: Validate
-        uses: projectbluefin/actions/bootc-build/validate-pr@e7a45bafb001a07bb269634a9e22254ac6b9a7e3 # v1
+        uses: projectbluefin/actions/bootc-build/validate-pr@9e85d6ebf6771185c1dee7e0f75dce95c5f03615 # v1
         with:
           shellcheck-glob: ${{ steps.shell-scope.outputs.glob }}
           dockerfile: "Containerfile"
