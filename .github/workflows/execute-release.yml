@@ -10,8 +10,7 @@ on:
       - stable
   workflow_dispatch:
 
-permissions:
-  id-token: write
+permissions: {}
 
 concurrency:
   group: execute-release
@@ -90,7 +89,6 @@ jobs:
       # resolved candidate's cosign signature and copies that digest to :stable
       # without rebuilding.
       run_release_gate: false
-    secrets: inherit
 
   release-notes:
     name: Create stable GitHub release
@@ -123,4 +121,3 @@ jobs:
       cert_identity_regexp: >-
         ^https://github\.com/${{ github.repository }}/\.github/workflows/
       docs_url: ${{ github.server_url }}/${{ github.repository }}/releases
-    secrets: inherit

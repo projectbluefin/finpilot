@@ -69,3 +69,23 @@ jobs:
           shellcheck-glob: ${{ steps.shell-scope.outputs.glob }}
           dockerfile: "Containerfile"
           hadolint-config: ".github/hadolint.yaml"
+
+  # Shared workflow-safety gate: fail a change
+  # that gives a job rights it does not use, passes on every secret, or pastes
+  # an expression into a shell command.
+  zizmor:
+    name: Audit GitHub Actions
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: zizmor
+        uses: docker://ghcr.io/zizmorcore/zizmor:1.32.0@sha256:3014cc8f68f663935f69b3c3e0e41f5ce102b268d97db13db0f62208747f860d
+        with:
+          args: --offline --format=github --min-severity=medium --min-confidence=medium .

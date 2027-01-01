@@ -20,12 +20,13 @@ jobs:
       - name: Resolve package name
         id: package
         shell: bash
+        env:
+          REPOSITORY_NAME: ${{ github.event.repository.name }}
         run: |
           # Derive the cleanup target from the repository name (lowercased),
           # exactly as build-image.yml derives the publish target, so a renamed
           # fork cleans the package it actually pushes.
-          name="${{ github.event.repository.name }}"
-          echo "name=${name,,}" >> "${GITHUB_OUTPUT}"
+          echo "name=${REPOSITORY_NAME,,}" >> "${GITHUB_OUTPUT}"
 
       - name: Cleanup old images
         uses: projectbluefin/actions/bootc-build/ghcr-cleanup@d30de6681b419e9af68bd7d033198963f6d9c2d3 # v1
