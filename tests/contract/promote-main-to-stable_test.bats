@@ -218,6 +218,32 @@ origin_tree() {
 	[ "$status" -ne 0 ]
 }
 
+@test "repair: leaves the branch alone when stable moved and the reusable did not rebuild" {
+	# When stable has commits missing from main, the reusable pauses promotion
+	# and leaves the existing promotion branch on the older stable. Repair must
+	# not rebuild it onto the new stable, or merging the PR would drop those
+	# stable-only changes.
+	commit_on_main git -C "${SEED}" mv build/moved.sh build/renamed.sh
+	push_overlay_promotion_branch
+	git_q "${SEED}" checkout -q stable
+	echo hotfix >"${SEED}/build/hotfix.sh"
+	git_q "${SEED}" add -A
+	git_q "${SEED}" commit -q -m "fix: stable-only change"
+	git_q "${SEED}" push -q origin stable
+	git_q "${SEED}" checkout -q main
+	clone_repo
+
+	local before
+	before="$(git_q "${CLONE}" rev-parse "origin/${PROMOTION_BRANCH}")"
+
+	run_repair
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"not built on the current stable"* ]]
+
+	git_q "${CLONE}" fetch -q origin
+	[ "$(git_q "${CLONE}" rev-parse "origin/${PROMOTION_BRANCH}")" = "${before}" ]
+}
+
 @test "promote: every job names the same promotion branch" {
 	# open-pr, repair, locate, unblock and sbom-status-stale each hardcode the
 	# branch the reusable derives from source_branch/target_branch. Five copies
