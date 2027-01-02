@@ -105,7 +105,7 @@ jobs:
       packages: read
       pull-requests: write
       statuses: write
-    uses: projectbluefin/actions/.github/workflows/reusable-promote-squash.yml@e7a45bafb001a07bb269634a9e22254ac6b9a7e3 # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-promote-squash.yml@284143fc21df1df686ec08a113402cafc8bc047a # v1
     with:
       variants: >-
         [{"image":"${{ github.event.repository.name }}"}]
@@ -318,7 +318,7 @@ jobs:
       issues: write
       packages: read
       pull-requests: write
-    uses: projectbluefin/actions/.github/workflows/reusable-release-gate.yml@e7a45bafb001a07bb269634a9e22254ac6b9a7e3 # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-release-gate.yml@284143fc21df1df686ec08a113402cafc8bc047a # v1
     with:
       repo: ${{ github.repository }}
       pr_number: ${{ needs.locate-promotion-pr.outputs.pr_number }}
