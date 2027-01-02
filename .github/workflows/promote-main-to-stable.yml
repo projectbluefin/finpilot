@@ -203,6 +203,14 @@ jobs:
             exit 0
           fi
 
+          # A successful promote can leave the old branch in place when stable
+          # has changes main lacks. Only repair a squash built on current stable.
+          parent=$(git rev-parse "origin/${PROMOTION_BRANCH}^")
+          if [ "${parent}" != "$(git rev-parse origin/stable)" ]; then
+            echo "::warning::stable moved since the promotion was built; leaving ${PROMOTION_BRANCH} alone."
+            exit 0
+          fi
+
           commit=$(git commit-tree "${main_tree}" -p origin/stable -m "chore: promote main to stable")
           git push --force origin "${commit}:refs/heads/${PROMOTION_BRANCH}"
           echo "Rebuilt ${PROMOTION_BRANCH} from main's tree."
