@@ -120,6 +120,14 @@ the state the guard above refuses, but only after the PR is merged.
 whose tree does not match `main`. The sweep belongs to `projectbluefin/actions`;
 the one-line fix there is `--no-renames`.
 
+## No registry layer cache
+
+`just build` passes neither `--cache-from` nor `--cache-to`, and no workflow
+may add them. A cached layer is content from registry storage that nothing
+proves this repository's build made, and `build-image.yml` would sign and attest
+it; the promotion gate would then accept it. `justfile-build_test.bats` fails if
+the flags come back (finpilot #1103).
+
 ## Signing
 
 Keyless OIDC via Cosign. There are no keys to generate or store; the workflow

@@ -41,7 +41,7 @@ setup() {
     export STUB_DATE_YMD="20260830"
     # Registry state the skopeo stub reports back for `list-tags`.
     export STUB_SKOPEO_TAGS='{"Tags":[]}'
-    # Exit status of `skopeo list-tags`; non-zero disables the layer cache.
+    # Exit status of `skopeo list-tags`; non-zero is a failed registry lookup.
     export STUB_SKOPEO_STATUS=0
     # Porcelain output of `git status -s`; empty means a clean worktree.
     export STUB_GIT_STATUS=""
@@ -214,14 +214,13 @@ podman_build_args() {
 
 @test "build: falls back to the GitHub repository owner for the vendor" {
     # A fork needs no edits: Actions sets GITHUB_REPOSITORY_OWNER, so the image
-    # and its layer cache follow the fork's owner.
+    # follows the fork's owner.
     GITHUB_REPOSITORY_OWNER="acme-org" run_just build finpilot stable
     [ "$status" -eq 0 ]
 
     local args
     args="$(podman_build_args)"
     [[ "${args}" == *"--build-arg IMAGE_VENDOR=acme-org"* ]]
-    [[ "${args}" == *"--cache-from ghcr.io/acme-org/finpilot"* ]]
 }
 
 @test "build: honours IMAGE_VENDOR and UBLUE_IMAGE_TAG overrides" {
@@ -242,7 +241,6 @@ podman_build_args() {
     local args
     args="$(podman_build_args)"
     [[ "${args}" == *"--build-arg IMAGE_VENDOR=alice"* ]]
-    [[ "${args}" == *"--cache-from ghcr.io/alice/finpilot"* ]]
 }
 
 @test "build: the GitHub repository owner still beats the Containerfile ARG" {
@@ -328,29 +326,23 @@ podman_build_args() {
     [ "$status" -eq 0 ]
 }
 
-@test "build: reads the layer cache but never writes it by default" {
-    run_just build finpilot stable
-    [ "$status" -eq 0 ]
-    local args
-    args="$(podman_build_args)"
-    [[ "${args}" == *"--cache-from ghcr.io/projectbluefin/finpilot"* ]]
-    [[ "${args}" != *"--cache-to"* ]]
-}
-
-@test "build: writes the layer cache when REGISTRY_CACHE_WRITE=1" {
-    REGISTRY_CACHE_WRITE=1 run_just build finpilot stable
-    [ "$status" -eq 0 ]
-    [[ "$(podman_build_args)" == *"--cache-to ghcr.io/projectbluefin/finpilot"* ]]
-}
-
-@test "build: skips cache args entirely when the cache ref is unreachable" {
-    export STUB_SKOPEO_STATUS=1
+# CI signs what `build` produces, and nothing proves who wrote a layer stored in
+# a registry, so no build may read or write a registry layer cache (#1103).
+@test "build: uses no registry layer cache, even when the repository is listable" {
     REGISTRY_CACHE_WRITE=1 run_just build finpilot stable
     [ "$status" -eq 0 ]
     local args
     args="$(podman_build_args)"
     [[ "${args}" != *"--cache-from"* ]]
     [[ "${args}" != *"--cache-to"* ]]
+}
+
+# The stubbed run above only covers the `build` recipe. This also catches a
+# cache flag added by a workflow or another recipe.
+@test "build: no Justfile or workflow passes a registry layer cache flag" {
+    run grep -rnE -e '--cache-(from|to)([=[:space:]"]|$)' \
+        "${REPO_ROOT}/Justfile" "${REPO_ROOT}/.github/workflows"
+    [ "$status" -eq 1 ]
 }
 
 @test "build: pulls a newer base and tags the result target_image:tag" {

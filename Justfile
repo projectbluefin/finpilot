@@ -219,21 +219,11 @@ build $target_image=IMAGE_NAME $tag=DEFAULT_TAG:
         fi
     done
 
-    # Registry layer cache - speeds up rebuilds by reusing unchanged layers from GHCR
-    # CI sets REGISTRY_CACHE_WRITE=1 for candidate builds; local builds stay
-    # read-only so a developer never poisons the shared cache
-    CACHE_ARGS=()
-    cache_ref="ghcr.io/${image_vendor}/${image_name}"
-    if skopeo list-tags "docker://${cache_ref}" >/dev/null 2>&1; then
-        CACHE_ARGS+=("--cache-from" "${cache_ref}")
-        if [[ "${REGISTRY_CACHE_WRITE:-0}" == "1" ]]; then
-            CACHE_ARGS+=("--cache-to" "${cache_ref}")
-        fi
-    fi
-
+    # No registry layer cache (no --cache-from/--cache-to): CI signs the result,
+    # and nothing proves who wrote a cached layer, so every layer is built here
+    # from digest-pinned inputs (#1103).
     ${PODMAN} build \
         "${BUILD_ARGS[@]}" \
-        "${CACHE_ARGS[@]}" \
         --pull=newer \
         --tag "${target_image}:${tag}" \
         .
