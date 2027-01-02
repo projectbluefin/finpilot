@@ -205,6 +205,24 @@ origin_tree() {
 	[ "$(git_q "${CLONE}" rev-parse "origin/${PROMOTION_BRANCH}")" = "${before}" ]
 }
 
+@test "repair: preserves the promotion head when stable advances independently" {
+	commit_on_main git -C "${SEED}" mv build/moved.sh build/renamed.sh
+	push_overlay_promotion_branch
+	git_q "${SEED}" checkout -q stable
+	echo hotfix >"${SEED}/build/moved.sh"
+	git_q "${SEED}" commit -q -am "fix: stable only"
+	git_q "${SEED}" push -q origin stable
+	clone_repo
+
+	local before
+	before="$(git_q "${CLONE}" rev-parse "origin/${PROMOTION_BRANCH}")"
+	run_repair
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"stable moved"* ]]
+	git_q "${CLONE}" fetch -q origin
+	[ "$(git_q "${CLONE}" rev-parse "origin/${PROMOTION_BRANCH}")" = "${before}" ]
+}
+
 @test "repair: exits cleanly when there is no promotion branch" {
 	# main and stable already match, so the reusable built no branch. That is
 	# the ordinary scheduled no-op and must not fail the run.
