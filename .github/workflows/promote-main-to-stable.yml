@@ -154,7 +154,8 @@ jobs:
   # then refuses after the merge. Repair it here, before a human merges the PR: a
   # commit carrying main's tree on top of stable, the shape the reusable intends.
   # Skipped when the tree already matches, so a correct branch never loses its
-  # approvals to a no-op force-push.
+  # approvals to a no-op force-push. Also skipped when the branch is not a
+  # single commit on the current stable, so a paused promotion is left alone.
   repair-promotion-branch:
     name: Make the promotion branch match main
     needs: [promote]
@@ -195,6 +196,14 @@ jobs:
             exit "${status}"
           fi
           git fetch origin "${PROMOTION_BRANCH}"
+
+          # The reusable rebuilds the branch as one commit on the current
+          # stable. Any other parent shape means it did not rebuild — for
+          # example because it paused the promotion — so leave the branch alone.
+          if [ "$(git rev-parse "origin/${PROMOTION_BRANCH}^@")" != "$(git rev-parse origin/stable)" ]; then
+            echo "::notice::${PROMOTION_BRANCH} is not built on the current stable; not repairing."
+            exit 0
+          fi
 
           head_tree=$(git rev-parse "origin/${PROMOTION_BRANCH}^{tree}")
           main_tree=$(git rev-parse "origin/main^{tree}")

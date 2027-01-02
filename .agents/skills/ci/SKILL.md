@@ -116,9 +116,11 @@ The same reusable builds the squash branch, and it stages deletions with
 moved survives on its old path and the branch's tree stops matching `main`'s —
 the state the guard above refuses, but only after the PR is merged.
 `repair-promotion-branch` in `promote-main-to-stable.yml` rebuilds the branch from
-`main`'s tree when it has drifted, and the `validate` check fails a promotion PR
-whose tree does not match `main`. The sweep belongs to `projectbluefin/actions`;
-the one-line fix there is `--no-renames`.
+`main`'s tree when it has drifted, skipping the rebuild if the branch is not a
+single commit on the current `stable` (so it does not undo a paused promotion),
+and the `validate` check fails a promotion PR whose tree does not match `main`.
+The sweep belongs to `projectbluefin/actions`; the one-line fix there is
+`--no-renames`.
 
 ## Signing
 
